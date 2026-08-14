@@ -5,12 +5,12 @@
 
 use axum::Json;
 use serde::Serialize;
-use spec_domain::ir::{Card, Layer, Relation, Rule};
+use spec_domain::ir::{Component, Module, Relation, Rule};
 
 #[derive(Serialize)]
 pub struct ReverseResponse {
-    pub layers: Vec<Layer>,
-    pub cards: Vec<Card>,
+    pub modules: Vec<Module>,
+    pub components: Vec<Component>,
     pub relations: Vec<Relation>,
     pub rules: Vec<Rule>,
     pub uncertainties: Vec<String>,
@@ -18,8 +18,8 @@ pub struct ReverseResponse {
 
 pub async fn reverse(Json(_req): Json<serde_json::Value>) -> Json<ReverseResponse> {
     Json(ReverseResponse {
-        layers: Vec::new(),
-        cards: Vec::new(),
+        modules: Vec::new(),
+        components: Vec::new(),
         relations: Vec::new(),
         rules: Vec::new(),
         uncertainties: Vec::new(),

@@ -33,10 +33,10 @@ pub enum RuleType {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Rule {
     pub id: String,
-    /// 作用域：GLOBAL → layer / LOCAL → card
+    /// 作用域：GLOBAL → module（L2）/ LOCAL → component（L3）
     pub scope: RuleScope,
     pub r#type: RuleType,
-    /// 统一 from/to（不区分 fromLayer/fromCardId）
+    /// 统一 from/to（不区分 fromModule/fromComponentId）
     pub from: Option<String>,
     pub to: Option<String>,
     /// 语义标题（检索用）

@@ -7,7 +7,7 @@
 //!
 //! MVP 骨架：接口先行，实现随 M2/M3 里程碑落地。
 
-use crate::ir::{Card, Relation, Rule};
+use crate::ir::{Component, Relation, Rule};
 
 /// 校验结果级别
 #[derive(Debug, Clone, PartialEq)]
@@ -34,7 +34,7 @@ pub struct RuleEngine;
 impl RuleEngine {
     /// 校验规约（结构层 + 规则层）— 骨架，实现随 M2 落地
     pub fn validate(
-        _cards: &[Card],
+        _components: &[Component],
         _relations: &[Relation],
         _rules: &[Rule],
     ) -> Vec<Violation> {
