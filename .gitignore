@@ -17,3 +17,6 @@ Thumbs.db
 
 # 运行时日志
 *.log
+
+# Claude Code 临时文件
+.claude/
