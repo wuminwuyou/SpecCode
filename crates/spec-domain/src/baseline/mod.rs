@@ -5,8 +5,8 @@
 //!
 //! 对应技术设计 3.3 基线存储。MVP 骨架，实现随 M4 增量检查落地。
 
-/// 基线存储路径（对应技术设计 1.4 数据文件）
-pub const BASELINE_DIR: &str = ".SpecCode/baselines";
+/// 基线存储路径（对应技术设计 1.4 数据文件：架构业务域内）
+pub const BASELINE_DIR: &str = ".SpecCode/.architecture/baselines";
 
 /// 基线快照（骨架）
 #[derive(Debug, Clone)]
