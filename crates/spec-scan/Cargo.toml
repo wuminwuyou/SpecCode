@@ -1,0 +1,9 @@
+[package]
+name = "spec-scan"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tree-sitter.workspace = true
+serde.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,19 @@
+# Rust
+target/
+# workspace 含二进制，Cargo.lock 应提交（不忽略）
+
+# Node / TypeScript 外壳
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 运行时日志
+*.log

@@ -1,0 +1,10 @@
+[package]
+name = "spec-algo"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+spec-domain.workspace = true
+spec-scan.workspace = true
+serde.workspace = true
+anyhow.workspace = true
