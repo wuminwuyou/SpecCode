@@ -1,0 +1,13 @@
+[package]
+name = "spec-eval"
+version.workspace = true
+edition.workspace = true
+description = "架构恢复评估工具：DS 基准解析 + MoJoFM/Precision/Recall + Bunch 基线对照"
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+anyhow.workspace = true
+regex = "1"
+spec-domain.workspace = true
+spec-algo.workspace = true

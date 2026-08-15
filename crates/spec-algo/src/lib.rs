@@ -7,12 +7,15 @@
 //!
 //! 对应技术设计 4.1 规约生成（结构逆向）。
 
+// 开发期：S1-S4 占位代码（module/ 的辅助函数、assemble 骨架）尚未接入管线，
+// 允许 dead_code/unused 以保持 build 干净；S1-S4 完成接入后移除本行。
+#![allow(dead_code)]
+
 pub mod skeleton;
 pub mod module;
 pub mod assemble;
 
 use spec_domain::ir::{Component, Module, Relation, Rule};
-use spec_scan::ScanResult;
 
 /// 结构逆向产物：规约 IR（供确认流程与保存使用）
 #[derive(Debug, Clone)]

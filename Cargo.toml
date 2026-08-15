@@ -5,6 +5,7 @@ members = [
     "crates/spec-algo",
     "crates/spec-llm",
     "crates/spec-server",
+    "crates/spec-eval",
 ]
 
 resolver = "2"

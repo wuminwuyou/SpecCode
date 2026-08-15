@@ -19,4 +19,4 @@ mod rule;
 pub use module::Module;
 pub use component::Component;
 pub use relation::Relation;
-pub use rule::Rule;
+pub use rule::{Rule, RuleScope, RuleType};

@@ -585,6 +585,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-eval"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "regex",
+ "serde",
+ "serde_yaml",
+ "spec-algo",
+ "spec-domain",
+]
+
+[[package]]
 name = "spec-llm"
 version = "0.1.0"
 dependencies = [
