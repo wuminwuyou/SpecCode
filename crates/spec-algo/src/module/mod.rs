@@ -79,13 +79,16 @@ pub fn discover_components(
                 let key = sub_package(&input.objects[gi]);
                 groups.entry(key).or_default().push(gi);
             }
-            for (name, g) in groups {
+            for (_name, g) in groups {
                 cid += 1;
+                let pkg_ids: Vec<String> =
+                    g.iter().map(|&i| input.objects[i].id.clone()).collect();
                 components.push(Component {
                     id: format!("c-{}", cid),
-                    name: format!("{}-{}", module_id, name),
+                    name: crate::naming::component_name(&pkg_ids),
                     module_id: module_id.clone(),
-                    packages: g.iter().map(|&i| input.objects[i].id.clone()).collect(),
+                    packages: pkg_ids.clone(),
+                    description: Some(crate::naming::component_desc(&pkg_ids)),
                 });
             }
             continue;
@@ -115,11 +118,14 @@ pub fn discover_components(
                 continue;
             }
             cid += 1;
+            let pkg_ids: Vec<String> =
+                comp_members.iter().map(|&i| input.objects[i].id.clone()).collect();
             components.push(Component {
                 id: format!("c-{}", cid),
-                name: format!("{}-c{}", module_id, c + 1),
+                name: crate::naming::component_name(&pkg_ids),
                 module_id: module_id.clone(),
-                packages: comp_members.iter().map(|&i| input.objects[i].id.clone()).collect(),
+                packages: pkg_ids.clone(),
+                description: Some(crate::naming::component_desc(&pkg_ids)),
             });
         }
     }

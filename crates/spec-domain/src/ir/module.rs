@@ -16,6 +16,9 @@ pub struct Module {
     /// 模块类型：layer（分层模块）/ module（模块化模块）
     #[serde(default = "default_kind")]
     pub kind: String,
+    /// 语义描述（纯算法可生成基础描述，架构师/LLM 补充）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 fn default_kind() -> String {

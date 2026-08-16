@@ -16,4 +16,7 @@ pub struct Component {
     /// 类/包列表（对象=类，同模块包可简写）
     #[serde(default)]
     pub packages: Vec<String>,
+    /// 语义描述（纯算法可生成基础描述，架构师/LLM 补充）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }

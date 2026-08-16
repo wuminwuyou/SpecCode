@@ -8,18 +8,29 @@
 
 mod api;
 mod health;
+mod layout;
 
 #[tokio::main]
 async fn main() {
+    // CORS：MVP 本地 Web 服务，允许浏览器外壳（任意来源）访问 API
+    let cors = tower_http::cors::CorsLayer::new()
+        .allow_origin(tower_http::cors::Any)
+        .allow_methods(tower_http::cors::Any)
+        .allow_headers(tower_http::cors::Any);
+
     let app = axum::Router::new()
         .route("/healthz", axum::routing::get(health::healthz))
         .route("/api/reverse", axum::routing::post(api::reverse::reverse))
         .route("/api/spec", axum::routing::get(api::spec::get_spec))
         .route("/api/spec", axum::routing::put(api::spec::save_spec))
         .route("/api/check", axum::routing::post(api::check::check))
-        .route("/api/guard", axum::routing::get(api::guard::query));
+        .route("/api/guard", axum::routing::get(api::guard::query))
+        .route("/api/layout", axum::routing::get(api::layout::get_layout))
+        .route("/api/layout/regen", axum::routing::post(api::layout::regen_layout))
+        .route("/api/layout/save", axum::routing::post(api::layout::save_layout))
+        .layer(cors);
 
-    let addr = "127.0.0.1:7311";
+    let addr = "127.0.0.1:8080";
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind 失败");
     println!("SpecCode 服务层已启动: http://{addr}");
     axum::serve(listener, app).await.expect("server 运行失败");

@@ -6,7 +6,7 @@
 
 mod l2;
 
-pub use l2::{build_skeleton, SkeletonInput, SkeletonResult, SkelObject};
+pub use l2::{build_skeleton, build_skeleton_with_depth, SkeletonInput, SkeletonResult, SkelObject};
 
 use spec_domain::ir::Module;
 use spec_scan::ScanResult;

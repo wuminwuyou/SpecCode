@@ -258,29 +258,64 @@ fn median(vals: &[f64]) -> f64 {
     }
 }
 
-/// 层聚合：跨包合并同角色子模块——所有 `<hub>` 合并为「驱动器层」，所有 `<auth>`
-/// 合并为「数据层」，其余模块保持。解决「目录候选 = 业务域/角色包 vs DS = 技术层」
-/// 的视点差异（PetClinic/JHipster）。只有机制 B 实际拆分（检测到跨层角色）时才生效。
-fn aggregate_layers(partition: Partition) -> Partition {
-    let mut hub_members: Vec<usize> = Vec::new();
-    let mut auth_members: Vec<usize> = Vec::new();
+/// 层聚合 v2：跨包合并同角色 + 按语言分隔 + 基础设施 rest 聚合（v1.2 修复）。
+/// - `<hub>` / `<auth>` 成员**按语言分组**（`<hub_java>`/`<auth_ts>`…）——避免 JHipster
+///   TS 前端混进 Java 技术层（v1.2 诊断：跨语言错误聚合）；
+/// - **rest 基础设施聚合**：未拆分模块中的「基础设施命名角色」对象（repository/config/
+///   service/mapper/application 等）抽出聚合为 `<infra_<lang>>`——补上「第 3 层」，
+///   否则技术层重构不完整（PetClinic 剩 7 模块而非 3）。
+fn aggregate_layers(partition: Partition, input: &SkeletonInput) -> Partition {
+    let mut hub: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut auth: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut infra: HashMap<String, Vec<usize>> = HashMap::new();
     let mut rest = Partition::new();
     for (name, members) in partition {
         if name.ends_with("<hub>") {
-            hub_members.extend(members);
+            for &i in &members {
+                hub.entry(input.objects[i].lang.to_string()).or_default().push(i);
+            }
         } else if name.ends_with("<auth>") {
-            auth_members.extend(members);
+            for &i in &members {
+                auth.entry(input.objects[i].lang.to_string()).or_default().push(i);
+            }
         } else {
-            rest.push((name, members));
+            // 未拆分模块：抽出基础设施命名角色对象
+            let mut keep = Vec::new();
+            for &i in &members {
+                if is_infra_object(&input.objects[i].id) {
+                    infra.entry(input.objects[i].lang.to_string()).or_default().push(i);
+                } else {
+                    keep.push(i);
+                }
+            }
+            if !keep.is_empty() {
+                rest.push((name, keep));
+            }
         }
     }
-    if !hub_members.is_empty() {
-        rest.push(("<hub_layer>".to_string(), hub_members));
+    let mut out = Partition::new();
+    for (lang, members) in hub {
+        out.push((format!("<hub_{}>", lang), members));
     }
-    if !auth_members.is_empty() {
-        rest.push(("<auth_layer>".to_string(), auth_members));
+    for (lang, members) in auth {
+        out.push((format!("<auth_{}>", lang), members));
     }
-    rest
+    for (lang, members) in infra {
+        out.push((format!("<infra_{}>", lang), members));
+    }
+    out.extend(rest);
+    out
+}
+
+/// 基础设施命名角色（Spring 场景命名约定；普适方案：依赖层级识别底层对象，后续）
+fn is_infra_object(id: &str) -> bool {
+    let lower = id.to_lowercase();
+    [
+        "repository", "config", "service", "dao", "mapper", "util", "constant", "hints",
+        "application", "generatedby", "exception",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
 }
 
 /// HITS Hub/Authority 迭代（对象级，基于输入依赖）
@@ -423,6 +458,18 @@ pub fn build_skeleton(
     enable_hub_split: bool,
     enable_layer_aggregation: bool,
 ) -> SkeletonResult {
+    // 机制 A：目录粒度选择（MQ 最优深度）
+    let depth = choose_depth(input);
+    build_skeleton_with_depth(input, depth, enable_hub_split, enable_layer_aggregation)
+}
+
+/// 按指定目录深度构建骨架（build_skeleton 的核心，depth 可指定——视点判定后决定深度）
+pub fn build_skeleton_with_depth(
+    input: &SkeletonInput,
+    depth: usize,
+    enable_hub_split: bool,
+    enable_layer_aggregation: bool,
+) -> SkeletonResult {
     let n = input.objects.len();
     if n == 0 {
         return SkeletonResult {
@@ -431,18 +478,16 @@ pub fn build_skeleton(
         };
     }
 
-    // 1. 机制 A：目录粒度选择
-    let depth = choose_depth(input);
     let lang_common = lang_common_prefix(&input.objects);
 
-    // 2. 目录候选划分
+    // 目录候选划分
     let mut partition = candidate_partition(&input.objects, &lang_common, depth);
 
     // 3. 机制 B：拓扑源/汇保守拆分 + 层聚合（可选）
     if enable_hub_split {
         partition = split_hub_authority(partition, input);
         if enable_layer_aggregation {
-            partition = aggregate_layers(partition);
+            partition = aggregate_layers(partition, input);
         }
     }
 
@@ -452,27 +497,28 @@ pub fn build_skeleton(
     module_list.sort();
     let levels = assign_levels(&deps, &module_list);
 
-    // 5. 组装输出
+    // 5. 组装输出（module_list 是原始 partition key，name 用可读名，key→id 单独映射）
     let mut modules = Vec::new();
-    for (idx, name) in module_list.iter().enumerate() {
+    let mut key_to_id: HashMap<String, String> = HashMap::new();
+    for (idx, key) in module_list.iter().enumerate() {
+        let id = format!("m-{}", idx + 1);
+        key_to_id.insert(key.clone(), id.clone());
         modules.push(Module {
-            id: format!("m-{}", idx + 1),
-            name: name.clone(),
-            level: levels.get(name).copied(),
+            id,
+            name: crate::naming::module_name(key),
+            level: levels.get(key).copied(),
             kind: "layer".to_string(),
+            description: None,
         });
     }
 
-    // 对象 → 模块映射（用模块 list 索引对应 id）
-    let module_id_of: HashMap<String, String> = modules
-        .iter()
-        .map(|m| (m.name.clone(), m.id.clone()))
-        .collect();
+    // 对象 → 模块映射（partition key → id）
     let mut module_of: HashMap<String, String> = HashMap::new();
-    for (name, members) in &partition {
-        let mid = &module_id_of[name];
-        for &i in members {
-            module_of.insert(input.objects[i].id.clone(), mid.clone());
+    for (key, members) in &partition {
+        if let Some(mid) = key_to_id.get(key) {
+            for &i in members {
+                module_of.insert(input.objects[i].id.clone(), mid.clone());
+            }
         }
     }
 
@@ -575,7 +621,7 @@ mod tests {
         assert!(res
             .modules
             .iter()
-            .all(|m| !m.name.contains("<hub_layer>") && !m.name.contains("<auth_layer>")));
+            .all(|m| !m.name.contains("<hub_") && !m.name.contains("<auth_")));
     }
 
     #[test]
@@ -590,8 +636,8 @@ mod tests {
         let deps = vec![(0, 1, 1), (0, 2, 1), (0, 3, 1), (1, 2, 1), (1, 3, 1)];
         let input = SkeletonInput { objects: objs, deps };
         let res = build_skeleton(&input, true, true);
-        assert!(res.modules.iter().any(|m| m.name.contains("<hub_layer>")));
-        assert!(res.modules.iter().any(|m| m.name.contains("<auth_layer>")));
+        assert!(res.modules.iter().any(|m| m.name.contains("驱动器")));
+        assert!(res.modules.iter().any(|m| m.name.contains("数据")));
         let c = &res.module_of["com.x.Controller"];
         let e = &res.module_of["com.x.EntityA"];
         assert_ne!(c, e);

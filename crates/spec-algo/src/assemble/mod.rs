@@ -136,13 +136,13 @@ mod tests {
         let deps = vec![(0, 1, 1), (1, 2, 1), (2, 0, 1), (2, 3, 1)];
         let input = SkeletonInput { objects, deps };
         let modules = vec![
-            Module { id: "m1".into(), name: "presentation".into(), level: Some(0), kind: "layer".into() },
-            Module { id: "m2".into(), name: "domain".into(), level: Some(1), kind: "layer".into() },
+            Module { id: "m1".into(), name: "presentation".into(), level: Some(0), kind: "layer".into(), description: None },
+            Module { id: "m2".into(), name: "domain".into(), level: Some(1), kind: "layer".into(), description: None },
         ];
         // 组件：m1 一个组件（A,B），m2 一个组件（C,D）
         let components = vec![
-            Component { id: "c1".into(), name: "pres".into(), module_id: "m1".into(), packages: vec!["pkg.A".into(), "pkg.B".into()] },
-            Component { id: "c2".into(), name: "dom".into(), module_id: "m2".into(), packages: vec!["domain.C".into(), "domain.D".into()] },
+            Component { id: "c1".into(), name: "pres".into(), module_id: "m1".into(), packages: vec!["pkg.A".into(), "pkg.B".into()], description: None },
+            Component { id: "c2".into(), name: "dom".into(), module_id: "m2".into(), packages: vec!["domain.C".into(), "domain.D".into()], description: None },
         ];
         let (relations, rules) = assemble_ir(&input, &modules, &components);
         // 跨组件关系：B→C（c1→c2）、C→A（c2→c1）

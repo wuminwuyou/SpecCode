@@ -34,3 +34,5 @@ pub trait Scanner {
     /// 扫描源码根，产出文件级依赖
     fn scan(&self, source_root: &str) -> anyhow::Result<ScanResult>;
 }
+
+pub mod scan;
