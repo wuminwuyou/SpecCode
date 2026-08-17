@@ -58,9 +58,13 @@ fn main() {
     match cmd {
         Some("init") => run_init(&args[2..]),
         Some("eval") => run_eval(&args[2..]),
+        Some("guard") => run_guard(&args[2..]),
+        Some("teach") => run_teach(&args[2..]),
+        Some("semantic") => run_semantic(&args[2..]),
+        Some("arch") => run_arch(&args[2..]),
         _ => {
             eprintln!(
-                "speccode — SpecCode CLI\n\n用法:\n  speccode init [--project <dir>] [--mode greenfield|brownfield] [--bin-path <dir>] [--dry-run] [--force]\n  speccode eval [--arch <architecture.yaml>] [--scenarios <yaml>] [--report <out.md>]\n\n渐进收编规划: guard/teach/semantic/arch 子命令待接入"
+                "speccode — SpecCode CLI（统一入口，转发到现有 bin）\n\n用法:\n  speccode init [--project <dir>] [--mode greenfield|brownfield] [--bin-path <dir>] [--dry-run] [--force]\n  speccode eval [--arch <architecture.yaml>] [--scenarios <yaml>] [--report <out.md>]\n  speccode guard query|validate <参数>\n  speccode teach index <参数>\n  speccode semantic index|search <参数>\n  speccode arch [--llm] <参数>\n\n现有 bin 保留（hook/脚本兼容），speccode 转发调用"
             );
             std::process::exit(1);
         }
@@ -259,6 +263,86 @@ fn run_eval(args: &[String]) {
         }
     }
     println!("{}", md);
+}
+
+// ---------- speccode 子命令转发（收编现有 bin，渐进式） ----------
+//
+// 原则（CLI 文档「speccode 命令树规划」）：现有 bin 保留（hook/pre-commit/脚本兼容），
+// speccode 作为统一对外入口转发；后续可逐个把转发换成内联实现（不破坏入口）。
+
+/// 转发到同目录的现有 bin（参数透传，stdout/stderr/exit code 继承）
+fn run_forward(bin_base: &str, args: &[String]) {
+    let Some(bin) = find_sibling_bin(bin_base) else {
+        eprintln!(
+            "未找到 {}（应在 speccode 同目录）。请先 cargo build -p spec-server 或把 target/debug 加入 PATH。",
+            bin_base
+        );
+        std::process::exit(1);
+    };
+    let status = Command::new(&bin).args(args).status();
+    match status {
+        Ok(s) => std::process::exit(s.code().unwrap_or(1)),
+        Err(e) => {
+            eprintln!("执行 {} 失败: {}", bin.display(), e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn find_sibling_bin(base: &str) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let cand_exe = dir.join(format!("{}.exe", base));
+    if cand_exe.exists() {
+        return Some(cand_exe);
+    }
+    let cand_plain = dir.join(base);
+    if cand_plain.exists() {
+        return Some(cand_plain);
+    }
+    None
+}
+
+/// speccode guard query|validate → guard-query / guard-validate
+fn run_guard(args: &[String]) {
+    match args.first().map(|s| s.as_str()) {
+        Some("query") => run_forward("guard-query", &args[1..]),
+        Some("validate") => run_forward("guard-validate", &args[1..]),
+        _ => {
+            eprintln!("用法: speccode guard query|validate <参数>");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// speccode teach index → gen-teach-index
+fn run_teach(args: &[String]) {
+    match args.first().map(|s| s.as_str()) {
+        Some("index") => run_forward("gen-teach-index", &args[1..]),
+        _ => {
+            eprintln!("用法: speccode teach index <参数>");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// speccode semantic index|search → semantic（保留子命令）
+fn run_semantic(args: &[String]) {
+    match args.first().map(|s| s.as_str()) {
+        Some("index") | Some("search") => run_forward("semantic", args),
+        _ => {
+            eprintln!("用法: speccode semantic index|search <参数>");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// speccode arch [--llm] → gen-arch / gen-arch-llm
+fn run_arch(args: &[String]) {
+    if args.first().map(|s| s.as_str()) == Some("--llm") {
+        run_forward("gen-arch-llm", &args[1..]);
+    } else {
+        run_forward("gen-arch", args);
+    }
 }
 
 /// 规划所有动作（幂等判断在 plan 阶段完成）
