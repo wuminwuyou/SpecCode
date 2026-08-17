@@ -5,7 +5,7 @@
 //! 复用：retrieval（文件/类全名 → 组件 → 模块）+ rules 的 GLOBAL DENY 语义。
 
 use crate::arch::ArchModel;
-use crate::ir::{Module, RuleScope, RuleType};
+use crate::ir::{Component, Module, RuleScope, RuleType};
 use crate::retrieval;
 
 /// 代码级违规（import 级）
@@ -26,25 +26,30 @@ pub struct CodeViolation {
     pub severity: String,
 }
 
-/// 文件所属模块：优先按路径解析（源码树内文件），失败用 package 声明前缀兜底（新文件/临时路径）
-fn file_module(arch: &ArchModel, file_path: &str, package_hint: Option<&str>) -> Option<Module> {
+/// 文件所属组件：优先按路径解析（源码树内文件），失败用 package 声明前缀兜底（新文件/临时路径）
+fn file_component(arch: &ArchModel, file_path: &str, package_hint: Option<&str>) -> Option<Component> {
     if let Some(c) = retrieval::resolve_component(arch, file_path) {
-        if let Some(m) = arch.modules.iter().find(|m| m.id == c.module_id) {
-            return Some(m.clone());
-        }
+        return Some(c);
     }
     if let Some(pkg) = package_hint {
         if let Some(c) = retrieval::resolve_fqn(arch, pkg) {
-            return arch.modules.iter().find(|m| m.id == c.module_id).cloned();
+            return Some(c);
         }
     }
     None
+}
+
+/// 文件所属模块（从组件推）
+fn file_module(arch: &ArchModel, file_path: &str, package_hint: Option<&str>) -> Option<Module> {
+    file_component(arch, file_path, package_hint)
+        .and_then(|c| arch.modules.iter().find(|m| m.id == c.module_id).cloned())
 }
 
 /// 检查一个文件的依赖目标集合（B3：import/extends/implements/全限定名 聚合）是否违反 GLOBAL DENY
 ///
 /// 仅判定**跨模块且命中 DENY 规则**的依赖目标（同模块依赖不算违规；
 /// 目标未归属任何模块 → 无法判定，跳过）。
+/// **M3 豁免**：命中 DENY 后判定前过滤（组件对优先、模块对兜底，与 rule_engine 语义一致）。
 /// `package_hint`：文件 package 声明（新文件不在源码树时用于解析所属模块）。
 /// `deps`：依赖目标的全限定类名（提取端 spec_scan::extract_deps 产出，判定与提取分离——
 /// 后续 tree-sitter 提取器只替换提取端，本判定层不变）。
@@ -54,9 +59,13 @@ pub fn check_dependencies(
     package_hint: Option<&str>,
     deps: &[String],
 ) -> Vec<CodeViolation> {
-    let file_module = match file_module(arch, file_path, package_hint) {
-        Some(m) => m,
-        None => return Vec::new(), // 文件不属于任何模块 → 无法判定
+    let file_comp = match file_component(arch, file_path, package_hint) {
+        Some(c) => c,
+        None => return Vec::new(), // 文件不属于任何组件 → 无法判定
+    };
+    let file_module = match arch.modules.iter().find(|m| m.id == file_comp.module_id) {
+        Some(m) => m.clone(),
+        None => return Vec::new(),
     };
 
     let mut violations = Vec::new();
@@ -80,6 +89,14 @@ pub fn check_dependencies(
             if rule.from.as_deref() == Some(file_module.id.as_str())
                 && rule.to.as_deref() == Some(target_module.id.as_str())
             {
+                // M3 豁免：判定前过滤（组件对优先、模块对兜底）
+                let exempt = arch.exemptions.iter().any(|e| {
+                    (e.from == file_comp.id && e.to == target.id)
+                        || (e.from == file_module.id && e.to == target_module.id)
+                });
+                if exempt {
+                    continue;
+                }
                 violations.push(CodeViolation {
                     rule_id: rule.id.clone(),
                     from: file_module.id.clone(),
@@ -125,7 +142,7 @@ pub fn serialize_violations(violations: &[CodeViolation]) -> String {
 mod tests {
     use super::*;
     use crate::arch::ArchModel;
-    use crate::ir::{Module, Rule, RuleType};
+    use crate::ir::{Exemption, Module, Rule, RuleType};
 
     fn sample_arch() -> ArchModel {
         ArchModel {
@@ -191,6 +208,37 @@ mod tests {
         let imports = vec!["com.demo.domain.Other".to_string()];
         let vs = check_imports(&arch, file, None, &imports);
         assert!(vs.is_empty());
+    }
+
+    #[test]
+    fn exemption_filters_violation() {
+        let mut arch = sample_arch();
+        arch.exemptions = vec![Exemption {
+            id: "e-1".into(),
+            from: "c-2".into(),
+            to: "c-1".into(),
+            reason: Some("架构师裁决".into()),
+        }];
+        // domain 文件 import application 类（命中 r-g-002），但豁免 (c-2→c-1) → 应放行
+        let file = "src/main/java/com/demo/domain/Service.java";
+        let imports = vec!["com.demo.application.App".to_string()];
+        let vs = check_imports(&arch, file, None, &imports);
+        assert!(vs.is_empty(), "豁免 (c-2→c-1) 应过滤违规，实际: {:?}", vs);
+    }
+
+    #[test]
+    fn module_level_exemption_filters() {
+        let mut arch = sample_arch();
+        arch.exemptions = vec![Exemption {
+            id: "e-2".into(),
+            from: "m-2".into(),
+            to: "m-1".into(),
+            reason: Some("模块级豁免".into()),
+        }];
+        let file = "src/main/java/com/demo/domain/Service.java";
+        let imports = vec!["com.demo.application.App".to_string()];
+        let vs = check_imports(&arch, file, None, &imports);
+        assert!(vs.is_empty(), "模块级豁免 (m-2→m-1) 应过滤违规");
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 > 产品定位详见 `../SpecCode设计PRD.md`（V3.0）；技术规格详见 `../SpecCode技术设计.md`（V1.0）；算法开发详见 `../SpecCode架构恢复算法开发.md`（V1.1）。
 
-## 架构（Codex 三层解耦）
+## 架构（三层解耦）
 
 ```
 外壳层（TypeScript）    apps/web（浏览器 MVP：React Flow 画布 + Monaco）· apps/cli · apps/electron（后置）

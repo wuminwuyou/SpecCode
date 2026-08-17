@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use spec_domain::arch::parse_arch_yaml;
+use spec_domain::arch::load_arch_with_exemptions;
 use spec_domain::codecheck::{check_dependencies, serialize_violations};
 use spec_domain::retrieval::resolve_component;
 use spec_scan::scan::extract_deps;
@@ -60,27 +60,21 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
 
-    let yaml = match std::fs::read_to_string(&arch) {
-        Ok(y) => y,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // greenfield 期：规约尚未生成 → 无约束可校验，no-op 放行
-            // （hook 依赖此行为：无规约时不误拦任何写入）
-            println!("file: {}", file);
-            println!("spec: none ({} 不存在——无规约，跳过校验)", arch.display());
-            println!("violations: 0");
-            println!("=> 通过（无规约，no-op 放行）");
-            std::process::exit(0);
-        }
-        Err(e) => {
-            eprintln!("读取 {} 失败: {}", arch.display(), e);
-            std::process::exit(1);
-        }
-    };
-    let model = match parse_arch_yaml(&yaml) {
-        Ok(m) => m,
-        Err(e) => {
-            eprintln!("解析失败: {}", e);
-            std::process::exit(1);
+    let model = if !arch.exists() {
+        // greenfield 期：规约尚未生成 → 无约束可校验，no-op 放行
+        // （hook 依赖此行为：无规约时不误拦任何写入）
+        println!("file: {}", file);
+        println!("spec: none ({} 不存在——无规约，跳过校验)", arch.display());
+        println!("violations: 0");
+        println!("=> 通过（无规约，no-op 放行）");
+        std::process::exit(0);
+    } else {
+        match load_arch_with_exemptions(&arch) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("加载 {} 失败: {}", arch.display(), e);
+                std::process::exit(1);
+            }
         }
     };
     let content = match std::fs::read_to_string(&file) {

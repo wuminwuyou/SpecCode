@@ -15,7 +15,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use spec_domain::arch::parse_arch_yaml;
+use spec_domain::arch::{load_arch_with_exemptions, parse_arch_yaml, parse_exemptions_yaml};
+use spec_domain::ir::Exemption;
 use spec_server::{eval, teach};
 
 // 模板：编译期嵌入（include_str!），单 bin 自包含；改模板需重编译
@@ -215,22 +216,13 @@ fn run_eval(args: &[String]) {
     }
 
     let model = match &arch_path {
-        Some(p) => {
-            let yaml = match std::fs::read_to_string(p) {
-                Ok(y) => y,
-                Err(e) => {
-                    eprintln!("读取 {} 失败: {}", p, e);
-                    std::process::exit(1);
-                }
-            };
-            match parse_arch_yaml(&yaml) {
-                Ok(m) => m,
-                Err(e) => {
-                    eprintln!("解析失败: {}", e);
-                    std::process::exit(1);
-                }
+        Some(p) => match load_arch_with_exemptions(Path::new(p)) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("加载 {} 失败: {}", p, e);
+                std::process::exit(1);
             }
-        }
+        },
         None => match parse_arch_yaml(eval::demo_arch_yaml()) {
             Ok(m) => m,
             Err(e) => {
@@ -302,13 +294,166 @@ fn find_sibling_bin(base: &str) -> Option<PathBuf> {
     None
 }
 
-/// speccode guard query|validate → guard-query / guard-validate
+/// speccode guard query|validate|exempt → 转发 / 本地写豁免
 fn run_guard(args: &[String]) {
     match args.first().map(|s| s.as_str()) {
         Some("query") => run_forward("guard-query", &args[1..]),
         Some("validate") => run_forward("guard-validate", &args[1..]),
+        Some("exempt") => run_exempt(&args[1..]),
         _ => {
-            eprintln!("用法: speccode guard query|validate <参数>");
+            eprintln!("用法: speccode guard query|validate|exempt <参数>");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// 架构师裁决豁免：写 `<arch 同目录>/exemptions.yaml`（独立文件，不动 architecture.yaml）
+/// 用法: speccode guard exempt --from <id> --to <id> --reason <str> [--arch <path>] [--list] [--dry-run]
+fn run_exempt(args: &[String]) {
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut arch_path: Option<String> = None;
+    let mut list = false;
+    let mut dry_run = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--from" => {
+                from = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--to" => {
+                to = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--reason" => {
+                reason = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--arch" => {
+                arch_path = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--list" => {
+                list = true;
+                i += 1;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(3)
+        .unwrap()
+        .to_path_buf();
+    let arch = arch_path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
+    let ex_path = arch
+        .parent()
+        .map(|d| d.join("exemptions.yaml"))
+        .unwrap_or_else(|| arch.with_file_name("exemptions.yaml"));
+
+    // 现有豁免（arch 内嵌 + 独立文件）
+    let mut existing: Vec<Exemption> = Vec::new();
+    if arch.exists() {
+        if let Ok(m) = load_arch_with_exemptions(&arch) {
+            existing = m.exemptions;
+        }
+    } else if ex_path.exists() {
+        if let Ok(y) = std::fs::read_to_string(&ex_path) {
+            if let Ok(e) = parse_exemptions_yaml(&y) {
+                existing = e;
+            }
+        }
+    }
+
+    if list {
+        if existing.is_empty() {
+            println!("当前无豁免（{}）", ex_path.display());
+            return;
+        }
+        println!("当前豁免（{}）:", ex_path.display());
+        for e in &existing {
+            println!(
+                "  {}: {} → {}  （{}）",
+                e.id,
+                e.from,
+                e.to,
+                e.reason.clone().unwrap_or_default()
+            );
+        }
+        return;
+    }
+
+    let (Some(from), Some(to)) = (from, to) else {
+        eprintln!("用法: speccode guard exempt --from <id> --to <id> --reason <str> [--arch <path>] [--list] [--dry-run]");
+        std::process::exit(1);
+    };
+    let reason = reason.unwrap_or_default();
+    if reason.is_empty() {
+        eprintln!("豁免必须填写 --reason（可审查）");
+        std::process::exit(1);
+    }
+
+    // 幂等：from+to 已存在 → 提示
+    if let Some(dup) = existing.iter().find(|e| e.from == from && e.to == to) {
+        println!(
+            "豁免已存在: {}（{} → {}，{}）。如需修改请手动编辑 {}",
+            dup.id,
+            dup.from,
+            dup.to,
+            dup.reason.clone().unwrap_or_default(),
+            ex_path.display()
+        );
+        return;
+    }
+
+    // 生成 id：e-{max+1}
+    let next = existing
+        .iter()
+        .filter_map(|e| e.id.strip_prefix("e-").and_then(|s| s.parse::<usize>().ok()))
+        .max()
+        .map(|m| m + 1)
+        .unwrap_or(existing.len() + 1);
+    let new = Exemption {
+        id: format!("e-{}", next),
+        from,
+        to,
+        reason: Some(reason),
+    };
+
+    if dry_run {
+        println!(
+            "[dry-run] 将追加豁免: {} → {} （{}）",
+            new.from,
+            new.to,
+            new.reason.clone().unwrap_or_default()
+        );
+        return;
+    }
+
+    existing.push(new.clone());
+    let yaml = match serde_yaml::to_string(&existing) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("序列化失败: {}", e);
+            std::process::exit(1);
+        }
+    };
+    if let Some(dir) = ex_path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    match std::fs::write(&ex_path, &yaml) {
+        Ok(_) => println!("豁免已写入 → {}（{}）", ex_path.display(), new.id),
+        Err(e) => {
+            eprintln!("写入失败: {}", e);
             std::process::exit(1);
         }
     }
