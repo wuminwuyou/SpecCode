@@ -5,7 +5,7 @@
 //! 复用：retrieval（文件/类全名 → 组件 → 模块）+ rules 的 GLOBAL DENY 语义。
 
 use crate::arch::ArchModel;
-use crate::ir::{Component, Module, RuleScope, RuleType};
+use crate::ir::{Component, RuleScope, RuleType};
 use crate::retrieval;
 
 /// 代码级违规（import 级）
@@ -41,12 +41,6 @@ fn file_component(arch: &ArchModel, file_path: &str, package_hint: Option<&str>)
         }
     }
     None
-}
-
-/// 文件所属模块（从组件推）
-fn file_module(arch: &ArchModel, file_path: &str, package_hint: Option<&str>) -> Option<Module> {
-    file_component(arch, file_path, package_hint)
-        .and_then(|c| arch.modules.iter().find(|m| m.id == c.module_id).cloned())
 }
 
 /// 检查一个文件的依赖目标集合（B3：import/extends/implements/全限定名 聚合）是否违反 GLOBAL DENY

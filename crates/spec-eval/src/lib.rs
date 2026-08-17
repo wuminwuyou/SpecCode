@@ -8,4 +8,3 @@ pub mod bunch;
 pub mod config;
 pub mod ds;
 pub mod metrics;
-pub mod scan;

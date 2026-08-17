@@ -22,7 +22,19 @@ pub struct ScannedObject {
 #[derive(Debug, Clone)]
 pub struct ScanResult {
     pub objects: Vec<ScannedObject>,
+    /// 对象 id → index（spec-eval ds.rs 消费）
+    pub index: HashMap<String, usize>,
     pub deps: Vec<(usize, usize, u32)>,
+}
+
+impl ScanResult {
+    /// (from_id, to_id, weight)——spec-eval 写 MDG 用
+    pub fn dep_pairs(&self) -> Vec<(String, String, u32)> {
+        self.deps
+            .iter()
+            .map(|&(f, t, w)| (self.objects[f].id.clone(), self.objects[t].id.clone(), w))
+            .collect()
+    }
 }
 
 /// 扫描配置
@@ -82,67 +94,24 @@ fn collect_dir(dir: &Path, rel_prefix: &str, cfg: &ScanConfig, out: &mut Vec<(Pa
     }
 }
 
-/// Java 类全名（package + 主类名）
-fn java_class_fqn(rel: &str, content: &str) -> (String, String) {
+/// Java 对象 id：package + 主类型（文件名匹配；tree-sitter 提取，与 scan_lite 对象发现一致）
+fn java_object_id(rel: &str, content: &str) -> String {
+    let refs = crate::java_tree::parse_java(content);
     let file_stem = Path::new(rel)
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("Unknown")
-        .to_string();
-    let pkg_re = Regex::new(r"(?m)^\s*package\s+([\w.]+)\s*;").unwrap();
-    let pkg = pkg_re
-        .captures_iter(content)
-        .next()
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str().to_string())
-        .unwrap_or_default();
-    let type_re = Regex::new(r"(?m)\b(?:public\s+)?(?:class|interface|enum|record)\s+(\w+)").unwrap();
-    let mut primary = file_stem.clone();
-    for c in type_re.captures_iter(content) {
-        let name = c.get(1).unwrap().as_str();
-        if name == file_stem {
-            primary = name.to_string();
-            break;
-        }
-        if primary == file_stem {
-            primary = name.to_string();
-        }
+        .unwrap_or("Unknown");
+    let primary = refs
+        .types
+        .iter()
+        .find(|t| t.name == file_stem)
+        .map(|t| t.name.clone())
+        .or_else(|| refs.types.first().map(|t| t.name.clone()))
+        .unwrap_or_else(|| file_stem.to_string());
+    match &refs.package {
+        Some(p) if !p.is_empty() => format!("{}.{}", p, primary),
+        _ => primary,
     }
-    let fqn = if pkg.is_empty() {
-        primary.clone()
-    } else {
-        format!("{}.{}", pkg, primary)
-    };
-    (fqn, primary)
-}
-
-/// Java：import（simple, full）+ 代码标识符
-fn java_refs(content: &str) -> (Vec<(String, String)>, Vec<String>) {
-    let re = Regex::new(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+)").unwrap();
-    let imports: Vec<(String, String)> = re
-        .captures_iter(content)
-        .filter_map(|c| c.get(1))
-        .map(|m| {
-            let full = m.as_str().to_string();
-            let simple = full.rsplit('.').next().unwrap_or("").to_string();
-            (simple, full)
-        })
-        .collect();
-    let idre = Regex::new(r"\b[A-Z]\w+\b").unwrap();
-    let mut seen = HashSet::new();
-    let mut ids = Vec::new();
-    for m in idre.find_iter(content) {
-        let s = m.as_str();
-        let line_start = content[..m.start()].rfind('\n').map(|i| i + 1).unwrap_or(0);
-        let trimmed = content[line_start..m.end()].trim_start();
-        if trimmed.starts_with("import ") || trimmed.starts_with("package ") {
-            continue;
-        }
-        if seen.insert(s.to_string()) {
-            ids.push(s.to_string());
-        }
-    }
-    (imports, ids)
 }
 
 /// 提取 import 类全名（M2.5 代码级检查用；Java import 是形式语法，正则确定性可靠）
@@ -220,8 +189,7 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
             .unwrap_or("other")
             .to_string();
         let id = if lang == "java" {
-            let (fqn, _) = java_class_fqn(rel, &content);
-            fqn
+            java_object_id(rel, &content)
         } else {
             rel.clone()
         };
@@ -237,10 +205,12 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
         contents.push((rel.clone(), content));
     }
 
-    // Java 索引：simple name / package
+    // Java 索引：simple name / package；全对象 id → rel_path（ts 裸路径解析用）
     let mut simple_to_fqn: HashMap<String, Vec<String>> = HashMap::new();
     let mut pkg_to_fqns: HashMap<String, Vec<String>> = HashMap::new();
+    let mut fqn_to_rel: HashMap<String, String> = HashMap::new();
     for o in &objects {
+        fqn_to_rel.insert(o.id.clone(), o.rel_path.clone());
         if o.lang == "java" {
             let simple = o.id.rsplit('.').next().unwrap_or("").to_string();
             let pkg = o.id.strip_suffix(&format!(".{}", simple)).unwrap_or("").to_string();
@@ -257,8 +227,7 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
             continue;
         }
         let from_id = if lang == "java" {
-            let (fqn, _) = java_class_fqn(rel, content);
-            fqn
+            java_object_id(rel, content)
         } else {
             rel.clone()
         };
@@ -266,19 +235,40 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
         let mut targets: HashSet<String> = HashSet::new();
 
         if lang == "java" {
-            let (imports, body_ids) = java_refs(content);
+            // tree-sitter 依赖提取：import 精确 + full 类型引用 + simple 解析（import/同包/唯一名）
+            let refs = crate::java_tree::parse_java(content);
             let simple_self = from_id.rsplit('.').next().unwrap_or("");
             let pkg_self = from_id.strip_suffix(&format!(".{}", simple_self)).unwrap_or("");
-            for (_, full) in &imports {
+            for full in &refs.imports {
                 if index.contains_key(full) {
                     targets.insert(full.clone());
                 }
             }
-            for id in body_ids {
+            // full 类型引用（scoped 完整 FQN：字段/局部变量/参数/返回类型/静态调用）
+            for r in refs
+                .type_refs
+                .iter()
+                .chain(refs.calls.iter())
+                .filter_map(|r| r.full.as_ref())
+            {
+                if index.contains_key(r) {
+                    targets.insert(r.clone());
+                }
+            }
+            // simple 类型引用解析：import 映射 / 同包 / 唯一 simple 名
+            let simples: Vec<&str> = refs
+                .type_refs
+                .iter()
+                .chain(refs.calls.iter())
+                .map(|t| t.simple.as_str())
+                .collect();
+            for id in simples {
                 if id == simple_self {
                     continue;
                 }
-                if let Some((_, full)) = imports.iter().find(|(s, _)| s == &id) {
+                if let Some(full) = refs.imports.iter().find(|imp| {
+                    imp.rsplit('.').next().map(|s| s == id).unwrap_or(false)
+                }) {
                     if index.contains_key(full) {
                         targets.insert(full.clone());
                         continue;
@@ -290,17 +280,16 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
                         continue;
                     }
                 }
-                if let Some(fqns) = simple_to_fqn.get(&id) {
+                if let Some(fqns) = simple_to_fqn.get(id) {
                     if fqns.len() == 1 {
                         targets.insert(fqns[0].clone());
                     }
                 }
             }
         } else {
-            for imp in extract_imports(content, lang) {
-                if index.contains_key(&imp) {
-                    targets.insert(imp.clone());
-                }
+            // 非 Java：逐语言 resolver（回流自 spec-eval，评估链路验证过的逻辑）
+            for t in resolve_other_targets(content, lang, rel, &index, &fqn_to_rel) {
+                targets.insert(t);
             }
         }
 
@@ -319,153 +308,164 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
         .collect();
     deps.sort_by_key(|&(f, t, _)| (f, t));
 
-    Ok(ScanResult { objects, deps })
+    Ok(ScanResult {
+        objects,
+        index,
+        deps,
+    })
 }
 
-// ---------- B3 依赖提取（M2.5 代码级检查，B1 正则 import 的扩展）----------
-//
-// ⚠️ 方案 B（2026-08-17）：MVP 用正则提取「可靠子集」——import + extends + implements
-//    + 全限定名引用，覆盖主要绕过形态（继承链藏依赖 / 全限定名直引）。
-//    字段类型 / 方法调用（calls）正则不可靠，留给后续「扫描器统一优化」里程碑
-//    用 tree-sitter 提取器替换（届时只换本函数实现，判定层不动）。
-
-/// 剥离 Java 注释 / 字符串 / 字符字面量（保留换行），避免正则误抓
-fn strip_java_lexicals(content: &str) -> String {
-    let mut out = String::with_capacity(content.len());
-    let chars: Vec<char> = content.chars().collect();
-    let n = chars.len();
-    let mut i = 0;
-    while i < n {
-        let c = chars[i];
-        // 行注释 //
-        if c == '/' && i + 1 < n && chars[i + 1] == '/' {
-            while i < n && chars[i] != '\n' {
-                out.push(' ');
-                i += 1;
-            }
-            continue;
-        }
-        // 块注释 /* */
-        if c == '/' && i + 1 < n && chars[i + 1] == '*' {
-            out.push(' ');
-            i += 1;
-            while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
-                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
-                i += 1;
-            }
-            i += 2.min(n - i);
-            out.push(' ');
-            continue;
-        }
-        // 字符串 "..."（保留换行位置）
-        if c == '"' {
-            out.push(' ');
-            i += 1;
-            while i < n && chars[i] != '"' {
-                if chars[i] == '\\' && i + 1 < n {
-                    i += 1;
-                }
-                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
-                i += 1;
-            }
-            if i < n {
-                out.push(' ');
-            }
-            i += 1;
-            continue;
-        }
-        // 字符字面量 '...'
-        if c == '\'' {
-            out.push(' ');
-            i += 1;
-            while i < n && chars[i] != '\'' {
-                if chars[i] == '\\' && i + 1 < n {
-                    i += 1;
-                }
-                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
-                i += 1;
-            }
-            if i < n {
-                out.push(' ');
-            }
-            i += 1;
-            continue;
-        }
-        out.push(c);
-        i += 1;
-    }
-    out
-}
-
-/// 类型引用 → 类名（去泛型）：`com.x.Y` → `com.x.Y`；`Base<T>` → `Base`
-fn simple_or_fqn(t: &str) -> Option<String> {
-    let base = t.split('<').next().unwrap_or(t).trim();
-    if base.is_empty() {
-        None
-    } else {
-        Some(base.to_string())
-    }
-}
-
-/// 提取一个文件的所有依赖目标（全限定类名）——B3 正则版
+/// 提取一个文件的所有依赖目标（全限定类名）——tree-sitter 版（扫描器统一优化）
 ///
-/// 三类可靠形态：import + extends + implements + 全限定名引用。
-/// 非 Java 语言回退到 extract_imports（原行为）。
-/// ⚠️ 临时实现：后续 tree-sitter 提取器替换本函数（签名不变）。
+/// 五关系：import + extends + implements + 字段类型 + 方法调用 receiver（可靠子集）。
+/// 符号解析：full（含 `.`）直接用；simple 查 import 映射 → full；未 import 的 simple
+/// 跳过（保守，避免误报）。非 Java 语言回退到 extract_imports（原行为）。
 pub fn extract_deps(content: &str, lang: &str) -> Vec<String> {
     if lang != "java" {
         return extract_imports(content, lang);
     }
-    let src = strip_java_lexicals(content);
+    let refs = crate::java_tree::parse_java(content);
+    let mut import_map: HashMap<String, String> = HashMap::new();
+    for imp in &refs.imports {
+        if let Some(simple) = imp.rsplit('.').next() {
+            import_map.insert(simple.to_string(), imp.clone());
+        }
+    }
     let mut out: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-
-    // 1. import（现有逻辑）
-    for imp in extract_imports(&src, "java") {
+    for imp in &refs.imports {
         if seen.insert(imp.clone()) {
-            out.push(imp);
+            out.push(imp.clone());
         }
     }
-
-    // 2. extends：class/interface/enum/record X extends Y
-    let ext_re = Regex::new(r"(?m)\b(?:class|interface|enum|record)\s+\w+\s+extends\s+([\w$.<>]+)").unwrap();
-    for c in ext_re.captures_iter(&src) {
-        if let Some(m) = c.get(1) {
-            if let Some(fqn) = simple_or_fqn(m.as_str()) {
-                if seen.insert(fqn.clone()) {
-                    out.push(fqn);
-                }
+    let mut push_ref = |r: &crate::java_tree::TypeRef,
+                        seen: &mut HashSet<String>,
+                        out: &mut Vec<String>| {
+        if let Some(full) = &r.full {
+            if seen.insert(full.clone()) {
+                out.push(full.clone());
+            }
+        } else if let Some(full) = import_map.get(&r.simple) {
+            if seen.insert(full.clone()) {
+                out.push(full.clone());
             }
         }
+        // 未 import 的 simple 引用跳过（保守，避免误报）
+    };
+    for r in refs
+        .extends
+        .iter()
+        .chain(refs.implements.iter())
+        .chain(refs.type_refs.iter())
+        .chain(refs.calls.iter())
+    {
+        push_ref(r, &mut seen, &mut out);
     }
-
-    // 3. implements：class X implements A, B, C
-    let imp_re = Regex::new(r"(?m)\bclass\s+\w+\s+implements\s+([\w$.,\s<>]+)").unwrap();
-    for c in imp_re.captures_iter(&src) {
-        if let Some(m) = c.get(1) {
-            for part in m.as_str().split(',') {
-                if let Some(fqn) = simple_or_fqn(part) {
-                    if seen.insert(fqn.clone()) {
-                        out.push(fqn);
-                    }
-                }
-            }
-        }
-    }
-
-    // 4. 全限定名引用：小写/混合前缀 + 大写类名（可嵌套类），排除 import/package 行
-    let fqn_re = Regex::new(r"\b(?:[a-z_$][\w$]*\.)+[A-Z][\w$]*(?:\.[A-Z][\w$]*)*").unwrap();
-    for m in fqn_re.find_iter(&src) {
-        let line_start = src[..m.start()].rfind('\n').map(|i| i + 1).unwrap_or(0);
-        let trimmed = src[line_start..].trim_start();
-        if trimmed.starts_with("import ") || trimmed.starts_with("package ") {
-            continue; // import 已单独提取；package 不是依赖
-        }
-        let s = m.as_str().to_string();
-        if seen.insert(s.clone()) {
-            out.push(s);
-        }
-    }
-
     out
+}
+
+// ---------- 非 Java 逐语言 resolver（回流自 spec-eval scan.rs，评估链路验证过） ----------
+
+fn resolve_other_targets(
+    content: &str,
+    lang: &str,
+    rel: &str,
+    index: &HashMap<String, usize>,
+    fqn_to_rel: &HashMap<String, String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for imp in extract_imports(content, lang) {
+        let t = match lang {
+            "ts" => resolve_ts_import(&imp, rel, index, fqn_to_rel),
+            "py" => resolve_py_import(&imp, index),
+            "go" => resolve_go_import(&imp, index),
+            "cs" => resolve_cs_import(&imp, index),
+            _ => None,
+        };
+        if let Some(t) = t {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// TS/JS：相对导入 → 匹配对象（扩展名猜测 + index.ts 等）
+fn resolve_ts_import(
+    imp: &str,
+    from_rel: &str,
+    index: &HashMap<String, usize>,
+    fqn_to_rel: &HashMap<String, String>,
+) -> Option<String> {
+    if imp.starts_with('.') {
+        let from_dir = Path::new(from_rel).parent().unwrap_or(Path::new(""));
+        let base = normalize_leading_dots(&from_dir.join(imp).to_string_lossy().replace('\\', "/"));
+        let mut candidates = vec![base.clone()];
+        if !base.ends_with(".ts") && !base.ends_with(".tsx") && !base.ends_with(".js") {
+            candidates.push(format!("{}.ts", base));
+            candidates.push(format!("{}.tsx", base));
+            candidates.push(format!("{}.js", base));
+            candidates.push(format!("{}/index.ts", base));
+            candidates.push(format!("{}/index.tsx", base));
+        }
+        for c in candidates {
+            if index.contains_key(&c) {
+                return Some(c);
+            }
+        }
+        return None;
+    }
+    if index.contains_key(imp) {
+        return Some(imp.to_string());
+    }
+    if let Some(rel) = fqn_to_rel.get(imp) {
+        return Some(rel.clone());
+    }
+    None
+}
+
+fn normalize_leading_dots(p: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in p.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    parts.join("/")
+}
+
+fn resolve_py_import(imp: &str, index: &HashMap<String, usize>) -> Option<String> {
+    let module_path = imp.replace('.', "/");
+    for c in [format!("{}.py", module_path), format!("{}/__init__.py", module_path)] {
+        if index.contains_key(&c) {
+            return Some(c);
+        }
+    }
+    if index.contains_key(imp) {
+        return Some(imp.to_string());
+    }
+    None
+}
+
+fn resolve_go_import(imp: &str, index: &HashMap<String, usize>) -> Option<String> {
+    if index.contains_key(imp) {
+        return Some(imp.to_string());
+    }
+    let prefix = format!("{}/", imp.trim_start_matches('/'));
+    for id in index.keys() {
+        if id.starts_with(&prefix) {
+            return Some(id.clone());
+        }
+    }
+    None
+}
+
+fn resolve_cs_import(imp: &str, index: &HashMap<String, usize>) -> Option<String> {
+    if index.contains_key(imp) {
+        return Some(imp.to_string());
+    }
+    None
 }

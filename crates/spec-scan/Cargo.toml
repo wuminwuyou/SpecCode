@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 tree-sitter.workspace = true
+tree-sitter-java.workspace = true
 serde.workspace = true
 anyhow.workspace = true
 regex = "1"

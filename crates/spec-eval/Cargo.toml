@@ -12,3 +12,4 @@ anyhow.workspace = true
 regex = "1"
 spec-domain.workspace = true
 spec-algo.workspace = true
+spec-scan.workspace = true

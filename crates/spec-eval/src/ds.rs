@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use anyhow::{anyhow, Result};
 use serde::Deserialize;
 
-use crate::scan::ScanResult;
+use spec_scan::scan::ScanResult;
 
 #[derive(Debug, Deserialize)]
 pub struct DsFile {

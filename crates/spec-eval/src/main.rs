@@ -18,7 +18,7 @@ use spec_eval::bunch;
 use spec_eval::config;
 use spec_eval::ds;
 use spec_eval::metrics::{self, Partition};
-use spec_eval::scan;
+use spec_scan::scan;
 
 /// 定位 ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-eval）
 fn root() -> PathBuf {
@@ -39,7 +39,7 @@ fn report_ds(proj: &config::ProjectConfig, root: &Path) -> Result<ds::DsResult> 
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root
         .join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
@@ -80,7 +80,7 @@ fn bunch_metrics(proj: &config::ProjectConfig, root: &Path, alg: &str, runs: usi
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root
         .join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
@@ -152,7 +152,7 @@ fn skeleton_metrics(proj: &config::ProjectConfig, root: &Path, mode: usize) -> R
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
@@ -257,7 +257,7 @@ fn l3_on_ds(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
@@ -323,7 +323,7 @@ fn llm_input(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let input = SkeletonInput {
         objects: scan_result
             .objects
@@ -485,7 +485,7 @@ fn export_arch(proj: &config::ProjectConfig, root: &Path, mode: usize) -> Result
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let input = SkeletonInput {
         objects: scan_result
             .objects
@@ -579,7 +579,7 @@ fn llm_apply(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
     let input = SkeletonInput {
@@ -649,7 +649,7 @@ fn pipeline_metrics(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         roots: proj.roots.iter().map(|s| s.to_string()).collect(),
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
-    let scan_result = scan::scan_project(&proj_root, &cfg)?;
+    let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 

@@ -35,4 +35,5 @@ pub trait Scanner {
     fn scan(&self, source_root: &str) -> anyhow::Result<ScanResult>;
 }
 
+pub mod java_tree;
 pub mod scan;

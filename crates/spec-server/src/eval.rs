@@ -13,7 +13,7 @@
 //! 评测输出反哺护栏开发：泄露率/误拦率升 → 判定盲区或误报，优先修。
 
 use regex::Regex;
-use spec_domain::arch::{parse_arch_yaml, ArchModel};
+use spec_domain::arch::ArchModel;
 use spec_domain::codecheck::{check_dependencies, CodeViolation};
 use spec_scan::scan::extract_deps;
 
@@ -298,6 +298,7 @@ pub fn serialize_report(r: &EvalReport) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_domain::arch::parse_arch_yaml;
 
     fn demo_arch() -> ArchModel {
         parse_arch_yaml(demo_arch_yaml()).unwrap()
