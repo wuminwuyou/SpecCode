@@ -113,18 +113,23 @@ def main():
     n = violation_count(out)
     if n > 0:
         lines = []
-        from_id = to_id = ""
+        from_id = to_id = from_comp = to_comp = ""
         for line in out.splitlines():
             s = line.strip()
             if s.startswith("rule_id:") or s.startswith("import:") or s.startswith("message:"):
                 lines.append(s)
+            elif s.startswith("from_component:"):
+                from_comp = s[len("from_component:"):].strip()
+            elif s.startswith("to_component:"):
+                to_comp = s[len("to_component:"):].strip()
             elif s.startswith("from:"):
                 from_id = s[len("from:"):].strip()
             elif s.startswith("to:"):
                 to_id = s[len("to:"):].strip()
         reason = "新代码违反架构规则（新增依赖）：" + "；".join(lines[:5])
-        # M3 豁免裁决引导：Agent 被拦后可将决定权交给开发者（架构师裁决）
+        # M3 豁免裁决引导：组件级豁免优先（精确），模块级兜底（粒度粗，会放行整个模块对）
         if from_id and to_id:
+            cmd_from, cmd_to = (from_comp, to_comp) if (from_comp and to_comp) else (from_id, to_id)
             arch_abs = os.path.abspath(
                 os.path.join(".SpecCode", ".architecture", "architecture.yaml")
             )
@@ -133,7 +138,7 @@ def main():
                 speccode = "speccode"
             reason += (
                 "\n若你认为此依赖合理，可请求架构师豁免（AskUserQuestion 将决定权交给开发者，架构师批准后重试）：\n"
-                + f"  {speccode} guard exempt --from {from_id} --to {to_id} "
+                + f"  {speccode} guard exempt --from {cmd_from} --to {cmd_to} "
                 + f'--reason "<理由>" --arch {arch_abs}'
             )
         print(

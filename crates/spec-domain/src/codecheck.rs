@@ -16,6 +16,10 @@ pub struct CodeViolation {
     pub from: String,
     /// import 目标模块 id（依赖目标）
     pub to: String,
+    /// 文件所属组件 id（M3 豁免的精确粒度——组件级豁免用）
+    pub from_comp: String,
+    /// 目标组件 id（M3 豁免的精确粒度）
+    pub to_comp: String,
     /// 违规文件路径
     pub from_file: String,
     /// 违规依赖目标（全限定类名；B3 起来自 import/extends/implements/全限定名引用）
@@ -101,6 +105,8 @@ pub fn check_dependencies(
                     rule_id: rule.id.clone(),
                     from: file_module.id.clone(),
                     to: target_module.id.clone(),
+                    from_comp: file_comp.id.clone(),
+                    to_comp: target.id.clone(),
                     from_file: file_path.to_string(),
                     import: dep.clone(),
                     message: rule.description.clone().unwrap_or_default(),
@@ -131,8 +137,8 @@ pub fn serialize_violations(violations: &[CodeViolation]) -> String {
     out.push_str(&format!("violations: {}\n", violations.len()));
     for v in violations {
         out.push_str(&format!(
-            "  - rule_id: {}\n    severity: {}\n    from: {}\n    to: {}\n    file: {}\n    import: {}\n    message: {}\n",
-            v.rule_id, v.severity, v.from, v.to, v.from_file, v.import, v.message
+            "  - rule_id: {}\n    severity: {}\n    from: {}\n    to: {}\n    from_component: {}\n    to_component: {}\n    file: {}\n    import: {}\n    message: {}\n",
+            v.rule_id, v.severity, v.from, v.to, v.from_comp, v.to_comp, v.from_file, v.import, v.message
         ));
     }
     out
