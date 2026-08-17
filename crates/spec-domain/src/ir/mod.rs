@@ -15,8 +15,10 @@ mod module;
 mod component;
 mod relation;
 mod rule;
+mod exemption;
 
 pub use module::Module;
 pub use component::Component;
 pub use relation::Relation;
 pub use rule::{Rule, RuleScope, RuleType};
+pub use exemption::Exemption;

@@ -75,6 +75,10 @@ pub struct Layout {
     pub viewport: Viewport,
     pub nodes: HashMap<String, LayoutNode>,
     pub edges: HashMap<String, LayoutEdge>,
+    /// 架构类型（从 architecture.yaml 的 system 读取；前端据此决定是否启用
+    /// 「下层依赖上层」违规检测——layered/DDD-layered 才检测，modular-domains 平级不检测）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub architecture_type: Option<String>,
 }
 
 // ─── 中间架构（从 architecture.yaml 解析）────────────────────────
@@ -95,13 +99,21 @@ struct LEdge {
 }
 
 /// 从 architecture.yaml 解析 → 中间架构（modules=layers、components=cards、relations=edges）
-fn parse_arch(yaml: &str) -> Result<(Vec<LNode>, Vec<LNode>, Vec<LEdge>), String> {
+/// 返回 (layers, cards, edges, architecture_type)
+fn parse_arch(yaml: &str) -> Result<(Vec<LNode>, Vec<LNode>, Vec<LEdge>, Option<String>), String> {
     let value: serde_yaml::Value =
         serde_yaml::from_str(yaml).map_err(|e| format!("YAML 解析失败: {}", e))?;
 
     let mut layers = Vec::new();
     let mut cards = Vec::new();
     let mut edges = Vec::new();
+
+    // 架构类型：优先取 system.type（LLM 版已写入），兼容旧格式 system.name 含分层关键词
+    let architecture_type = value
+        .get("system")
+        .and_then(|s| s.get("type"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
 
     if let Some(modules) = value.get("modules").and_then(|m| m.as_sequence()) {
         for m in modules {
@@ -160,7 +172,7 @@ fn parse_arch(yaml: &str) -> Result<(Vec<LNode>, Vec<LNode>, Vec<LEdge>), String
             }
         }
     }
-    Ok((layers, cards, edges))
+    Ok((layers, cards, edges, architecture_type))
 }
 
 // ─── 布局引擎 ──────────────────────────────────────────────────
@@ -170,11 +182,13 @@ pub struct LayoutEngine;
 impl LayoutEngine {
     /// 从 architecture.yaml 文件生成 layout.yaml
     pub fn generate_from_yaml(arch_yaml: &str, old_layout: Option<&Layout>) -> Result<Layout, String> {
-        let (layers, cards, edges) = parse_arch(arch_yaml)?;
-        Ok(Self::generate(&layers, &cards, &edges, old_layout))
+        let (layers, cards, edges, architecture_type) = parse_arch(arch_yaml)?;
+        let mut layout = Self::generate(&layers, &cards, &edges, old_layout);
+        layout.architecture_type = architecture_type;
+        Ok(layout)
     }
 
-    pub fn generate(
+    pub(crate) fn generate(
         layers: &[LNode],
         cards: &[LNode],
         edges: &[LEdge],
@@ -307,6 +321,7 @@ impl LayoutEngine {
             viewport,
             nodes,
             edges: layout_edges,
+            architecture_type: None,
         }
     }
 

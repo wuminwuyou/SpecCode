@@ -10,5 +10,9 @@
 pub mod ir;
 pub mod rule_engine;
 pub mod baseline;
+pub mod arch;
+pub mod retrieval;
+pub mod codecheck;
+pub mod engine;
 
-pub use ir::{Module, Component, Relation, Rule};
+pub use ir::{Module, Component, Relation, Rule, Exemption};

@@ -18,9 +18,9 @@ pub mod naming;
 
 use spec_domain::ir::{Component, Module, Relation, Rule};
 
-/// 结构逆向（保守配置）：骨架（L2）→ 组件发现（L3）→ 组装（relations/rules）→ 规约 IR。
-/// ⚠️ 骨架用 mode 0 保守配置（机制 A 目录粒度选择，不含视点判定/层聚合——后者见
-/// 《SpecCode架构恢复算法改进审查.md》§8，是待重构的过拟合逻辑，已回退）。
+/// 结构逆向（保守基线）：骨架（L2）→ 组件发现（L3）→ 组装（relations/rules）→ 规约 IR。
+/// ⚠️ 骨架用 mode 0 保守（机制 A 目录粒度）。候选评分（方案 A）已证明不可行（评分函数
+/// 与 MQ 同源，退化为 mode 0），见《架构恢复算法改进审查.md》§8。
 pub fn recover(input: &skeleton::SkeletonInput) -> ArchitectureIR {
     let skeleton = skeleton::build_skeleton(input, false, false);
     let components = module::discover_components(input, &skeleton.module_of);

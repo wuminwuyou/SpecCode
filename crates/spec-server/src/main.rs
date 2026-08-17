@@ -7,6 +7,7 @@
 //! 骨架先行：先起服务 + /healthz，API 随 M1-M4 里程碑逐步挂载。
 
 mod api;
+mod git;
 mod health;
 mod layout;
 
@@ -24,6 +25,8 @@ async fn main() {
         .route("/api/spec", axum::routing::get(api::spec::get_spec))
         .route("/api/spec", axum::routing::put(api::spec::save_spec))
         .route("/api/check", axum::routing::post(api::check::check))
+        .route("/api/baseline", axum::routing::post(api::baseline::create_baseline))
+        .route("/api/rebase", axum::routing::post(api::baseline::rebase))
         .route("/api/guard", axum::routing::get(api::guard::query))
         .route("/api/layout", axum::routing::get(api::layout::get_layout))
         .route("/api/layout/regen", axum::routing::post(api::layout::regen_layout))

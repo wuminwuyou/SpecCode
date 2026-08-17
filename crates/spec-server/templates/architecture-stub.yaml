@@ -1,0 +1,9 @@
+# SpecCode 占位规约（speccode init --mode greenfield 生成）。
+# 用 gen-arch-llm / gen-arch 恢复真实架构后覆盖本文件，
+# 再重跑 speccode init --mode brownfield（或 speccode teach index）派生薄索引。
+system:
+  type: ""
+  project_id: "{{PROJECT_ID}}"
+modules: []
+relations: []
+rules: []

@@ -1,0 +1,13 @@
+[package]
+name = "spec-algo-llm"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+spec-domain.workspace = true
+spec-scan.workspace = true
+spec-llm.workspace = true
+serde.workspace = true
+serde_json = "1"
+serde_yaml.workspace = true
+anyhow.workspace = true

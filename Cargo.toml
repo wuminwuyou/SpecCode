@@ -3,6 +3,7 @@ members = [
     "crates/spec-domain",
     "crates/spec-scan",
     "crates/spec-algo",
+    "crates/spec-algo-llm",
     "crates/spec-llm",
     "crates/spec-server",
     "crates/spec-eval",
@@ -19,6 +20,7 @@ version = "0.1.0"
 spec-domain = { path = "crates/spec-domain" }
 spec-scan = { path = "crates/spec-scan" }
 spec-algo = { path = "crates/spec-algo" }
+spec-algo-llm = { path = "crates/spec-algo-llm" }
 spec-llm = { path = "crates/spec-llm" }
 
 # 外部依赖

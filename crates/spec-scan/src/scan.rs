@@ -28,6 +28,7 @@ pub struct ScanResult {
 /// 扫描配置
 pub struct ScanConfig {
     pub roots: Vec<String>,
+
     pub excludes: Vec<String>,
 }
 
@@ -144,8 +145,16 @@ fn java_refs(content: &str) -> (Vec<(String, String)>, Vec<String>) {
     (imports, ids)
 }
 
-/// 其他语言 import
-fn extract_imports(content: &str, lang: &str) -> Vec<String> {
+/// 提取 import 类全名（M2.5 代码级检查用；Java import 是形式语法，正则确定性可靠）
+pub fn extract_imports(content: &str, lang: &str) -> Vec<String> {
+    if lang == "java" {
+        let re = Regex::new(r"(?m)^import\s+(?:static\s+)?([\w.]+)").unwrap();
+        return re
+            .captures_iter(content)
+            .filter_map(|c| c.get(1))
+            .map(|m| m.as_str().to_string())
+            .collect();
+    }
     match lang {
         "ts" => {
             let re = Regex::new(r#"(?:from\s+['"])([^'"]+)(?:['"])"#).unwrap();

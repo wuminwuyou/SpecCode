@@ -661,8 +661,8 @@ fn pipeline_metrics(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
             .collect(),
         deps: scan_result.deps.clone(),
     };
-    // 骨架（保守 mode 0）+ 组件发现 + 组装
-    let skeleton = spec_algo::skeleton::build_skeleton(&input, false, false);
+    // 骨架（候选评分 build_skeleton_best）+ 组件发现 + 组装
+    let skeleton = spec_algo::skeleton::build_skeleton_best(&input);
     let components = discover_components(&input, &skeleton.module_of);
     let (relations, rules) = assemble_ir(&input, &skeleton.modules, &components);
 

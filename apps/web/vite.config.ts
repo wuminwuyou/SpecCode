@@ -2,13 +2,14 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // 外壳（浏览器 MVP）→ 服务层（spec-server）API 代理
+// spec-server 绑定 8080（技术设计 1.3 进程边界；M1 画布验证固定 8080）
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    port: 5186,
     proxy: {
-      '/api': 'http://127.0.0.1:7311',
-      '/healthz': 'http://127.0.0.1:7311',
+      '/api': 'http://127.0.0.1:8080',
+      '/healthz': 'http://127.0.0.1:8080',
     },
   },
 })

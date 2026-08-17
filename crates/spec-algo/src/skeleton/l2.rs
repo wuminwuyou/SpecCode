@@ -445,6 +445,123 @@ fn assign_levels(deps: &HashMap<(String, String), u32>, modules: &[String]) -> H
     level
 }
 
+// ─── 候选生成 + 全局一致性评分（方案 A：替代硬 if-else 选策略）────────
+
+/// 角色分层候选：命名角色 → 层（表示/领域/基础设施）。
+/// 作为候选之一，由全局评分决定是否采纳（非硬路径）。
+fn build_role_layered(input: &SkeletonInput) -> SkeletonResult {
+    let n = input.objects.len();
+    let mut layers: [Vec<usize>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for i in 0..n {
+        let role = crate::naming::role_of(&input.objects[i].id);
+        let idx = match role {
+            "Controller" => 0, // 表示层
+            "Entity" | "DTO" | "Component" => 1, // 领域层
+            _ => 2, // 基础设施层（Repository/Service/Config/Util/Exception）
+        };
+        layers[idx].push(i);
+    }
+    let names = ["表示层", "领域层", "基础设施层"];
+    let mut modules = Vec::new();
+    let mut module_of: HashMap<String, String> = HashMap::new();
+    for (idx, members) in layers.iter().enumerate() {
+        if members.is_empty() {
+            continue;
+        }
+        let id = format!("m-{}", idx + 1);
+        for &i in members {
+            module_of.insert(input.objects[i].id.clone(), id.clone());
+        }
+        modules.push(Module {
+            id,
+            name: names[idx].to_string(),
+            level: Some(idx as i32),
+            kind: "layer".to_string(),
+            description: None,
+        });
+    }
+    SkeletonResult { modules, module_of }
+}
+
+/// 全局一致性评分（候选架构的内部评价，不依赖 DS）——三个维度等权：
+/// ① 层间单向性（正向依赖占比，越高越一致）；
+/// ② 模块内聚性（模块内依赖占比，越高越内聚）；
+/// ③ 命名一致性（模块内主导角色占比，越高越一致）。
+fn score_candidate(input: &SkeletonInput, skeleton: &SkeletonResult) -> f64 {
+    let n = input.objects.len();
+    if n == 0 {
+        return 0.0;
+    }
+    // 模块 id → level
+    let mod_level: HashMap<&str, i32> = skeleton
+        .modules
+        .iter()
+        .map(|m| (m.id.as_str(), m.level.unwrap_or(0)))
+        .collect();
+
+    // ① 层间单向性 + ② 模块内聚性
+    let mut intra = 0u32;
+    let mut inter_forward = 0u32;
+    let mut inter_backward = 0u32;
+    for &(f, t, w) in &input.deps {
+        let fm = skeleton.module_of.get(&input.objects[f].id);
+        let tm = skeleton.module_of.get(&input.objects[t].id);
+        if let (Some(fm), Some(tm)) = (fm, tm) {
+            if fm == tm {
+                intra += w;
+            } else {
+                let fl = mod_level.get(fm.as_str()).copied().unwrap_or(0);
+                let tl = mod_level.get(tm.as_str()).copied().unwrap_or(0);
+                if fl <= tl {
+                    inter_forward += w;
+                } else {
+                    inter_backward += w;
+                }
+            }
+        }
+    }
+    let total_inter = inter_forward + inter_backward;
+    let unidir = if total_inter == 0 { 1.0 } else { inter_forward as f64 / total_inter as f64 };
+    let cohesion = if intra + total_inter == 0 { 0.0 } else { intra as f64 / (intra + total_inter) as f64 };
+
+    // ③ 命名一致性：模块内主导角色占比（按对象数加权）
+    let mut members_of: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (obj, mid) in &skeleton.module_of {
+        members_of.entry(mid.as_str()).or_default().push(obj.as_str());
+    }
+    let mut name_consistent = 0usize;
+    for (_, objs) in &members_of {
+        let mut roles: HashMap<&str, usize> = HashMap::new();
+        for o in objs {
+            *roles.entry(crate::naming::role_of(o)).or_insert(0) += 1;
+        }
+        name_consistent += roles.values().max().copied().unwrap_or(0);
+    }
+    let name_consistency = name_consistent as f64 / n as f64;
+
+    unidir + cohesion + name_consistency
+}
+
+/// 候选生成 + 全局一致性评分 + 选优（方案 A：替代硬 if-else 选策略）。
+/// 生成 4 个候选（目录分层/角色分层/模块化/层聚合），评分选最优——不做「单路径早期决策」。
+pub fn build_skeleton_best(input: &SkeletonInput) -> SkeletonResult {
+    let candidates: Vec<SkeletonResult> = vec![
+        build_skeleton_with_depth(input, 1, false, false), // 目录分层
+        build_role_layered(input),                          // 角色分层
+        build_skeleton(input, false, false),                // 模块化（机制 A）
+        build_skeleton(input, true, true),                  // 层聚合（机制 B + 层聚合）
+    ];
+    let mut best: Option<(f64, SkeletonResult)> = None;
+    for c in candidates {
+        let s = score_candidate(input, &c);
+        if best.as_ref().map_or(true, |(bs, _)| s > *bs) {
+            best = Some((s, c));
+        }
+    }
+    best.map(|(_, c)| c)
+        .unwrap_or_else(|| build_skeleton(input, false, false))
+}
+
 // ─── 主流程 ─────────────────────────────────────────────────────
 
 /// 构建 L2 骨架：目录候选 → 机制 A 粒度 → 机制 B 拆分 → 层聚合 → 拓扑分层

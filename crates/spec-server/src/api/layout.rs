@@ -8,24 +8,8 @@ use std::path::PathBuf;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
+use crate::api;
 use crate::layout::{Layout, LayoutEngine};
-
-/// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-server）
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(3)
-        .unwrap()
-        .to_path_buf()
-}
-
-fn default_arch() -> PathBuf {
-    root().join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml")
-}
-
-fn default_layout() -> PathBuf {
-    root().join("test/UnibridgeBackend/.SpecCode/.architecture/layout.yaml")
-}
 
 #[derive(Deserialize)]
 pub struct RegenReq {
@@ -53,7 +37,7 @@ pub struct ApiResp<T> {
 
 /// GET /api/layout — 读取当前 layout.yaml
 pub async fn get_layout() -> Json<serde_json::Value> {
-    let path = default_layout();
+    let path = api::default_layout();
     match std::fs::read_to_string(&path) {
         Ok(yaml) => match serde_yaml::from_str::<Layout>(&yaml) {
             Ok(layout) => Json(serde_json::json!({ "success": true, "data": layout })),
@@ -65,8 +49,8 @@ pub async fn get_layout() -> Json<serde_json::Value> {
 
 /// POST /api/layout/regen — architecture.yaml → layout.yaml（服务层布局引擎）
 pub async fn regen_layout(Json(req): Json<RegenReq>) -> Json<serde_json::Value> {
-    let arch_path = req.arch_path.map(PathBuf::from).unwrap_or_else(default_arch);
-    let layout_path = req.layout_path.map(PathBuf::from).unwrap_or_else(default_layout);
+    let arch_path = req.arch_path.map(PathBuf::from).unwrap_or_else(api::default_arch);
+    let layout_path = req.layout_path.map(PathBuf::from).unwrap_or_else(api::default_layout);
 
     let arch_yaml = match std::fs::read_to_string(&arch_path) {
         Ok(y) => y,
@@ -93,7 +77,7 @@ pub async fn regen_layout(Json(req): Json<RegenReq>) -> Json<serde_json::Value> 
 
 /// POST /api/layout/save — 保存外壳拖拽后的布局坐标
 pub async fn save_layout(Json(req): Json<SaveReq>) -> Json<serde_json::Value> {
-    let layout_path = req.layout_path.map(PathBuf::from).unwrap_or_else(default_layout);
+    let layout_path = req.layout_path.map(PathBuf::from).unwrap_or_else(api::default_layout);
     match serde_yaml::to_string(&req.layout) {
         Ok(yaml) => {
             if let Some(parent) = layout_path.parent() {
