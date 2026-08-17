@@ -92,7 +92,16 @@ def main():
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(new_content)
-        cmd = [GUARD_VALIDATE, "--file", tmp, "--imports", ",".join(sorted(new_only))]
+        cmd = [
+            GUARD_VALIDATE,
+            "--file",
+            tmp,
+            "--imports",
+            ",".join(sorted(new_only)),
+            # 检查项目自己的规约 + 豁免（hook cwd = 项目根）
+            "--arch",
+            os.path.abspath(os.path.join(".SpecCode", ".architecture", "architecture.yaml")),
+        ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         out = proc.stdout or proc.stderr
     finally:
@@ -104,11 +113,29 @@ def main():
     n = violation_count(out)
     if n > 0:
         lines = []
+        from_id = to_id = ""
         for line in out.splitlines():
             s = line.strip()
-            if any(k in s for k in ("rule_id:", "import:", "message:")):
+            if s.startswith("rule_id:") or s.startswith("import:") or s.startswith("message:"):
                 lines.append(s)
-        reason = "新代码违反架构规则（新增 import）：" + "；".join(lines[:5])
+            elif s.startswith("from:"):
+                from_id = s[len("from:"):].strip()
+            elif s.startswith("to:"):
+                to_id = s[len("to:"):].strip()
+        reason = "新代码违反架构规则（新增依赖）：" + "；".join(lines[:5])
+        # M3 豁免裁决引导：Agent 被拦后可将决定权交给开发者（架构师裁决）
+        if from_id and to_id:
+            arch_abs = os.path.abspath(
+                os.path.join(".SpecCode", ".architecture", "architecture.yaml")
+            )
+            speccode = os.path.join(os.path.dirname(GUARD_VALIDATE), "speccode.exe")
+            if not os.path.exists(speccode):
+                speccode = "speccode"
+            reason += (
+                "\n若你认为此依赖合理，可请求架构师豁免（AskUserQuestion 将决定权交给开发者，架构师批准后重试）：\n"
+                + f"  {speccode} guard exempt --from {from_id} --to {to_id} "
+                + f'--reason "<理由>" --arch {arch_abs}'
+            )
         print(
             json.dumps(
                 {
