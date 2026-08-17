@@ -18,7 +18,7 @@ pub struct CodeViolation {
     pub to: String,
     /// 违规文件路径
     pub from_file: String,
-    /// 违规 import（全限定类名）
+    /// 违规依赖目标（全限定类名；B3 起来自 import/extends/implements/全限定名引用）
     pub import: String,
     /// 规则描述
     pub message: String,
@@ -41,16 +41,18 @@ fn file_module(arch: &ArchModel, file_path: &str, package_hint: Option<&str>) ->
     None
 }
 
-/// 检查一个文件的 imports 是否违反 GLOBAL DENY
+/// 检查一个文件的依赖目标集合（B3：import/extends/implements/全限定名 聚合）是否违反 GLOBAL DENY
 ///
-/// 仅判定**跨模块且命中 DENY 规则**的 import（同模块 import 不算违规；
+/// 仅判定**跨模块且命中 DENY 规则**的依赖目标（同模块依赖不算违规；
 /// 目标未归属任何模块 → 无法判定，跳过）。
 /// `package_hint`：文件 package 声明（新文件不在源码树时用于解析所属模块）。
-pub fn check_imports(
+/// `deps`：依赖目标的全限定类名（提取端 spec_scan::extract_deps 产出，判定与提取分离——
+/// 后续 tree-sitter 提取器只替换提取端，本判定层不变）。
+pub fn check_dependencies(
     arch: &ArchModel,
     file_path: &str,
     package_hint: Option<&str>,
-    imports: &[String],
+    deps: &[String],
 ) -> Vec<CodeViolation> {
     let file_module = match file_module(arch, file_path, package_hint) {
         Some(m) => m,
@@ -58,13 +60,13 @@ pub fn check_imports(
     };
 
     let mut violations = Vec::new();
-    for imp in imports {
-        let target = match retrieval::resolve_fqn(arch, imp) {
+    for dep in deps {
+        let target = match retrieval::resolve_fqn(arch, dep) {
             Some(c) => c,
             None => continue, // 目标未归属任何模块 → 跳过
         };
         if target.module_id == file_module.id {
-            continue; // 同模块 import 不算违规
+            continue; // 同模块依赖不算违规
         }
         let target_module = match arch.modules.iter().find(|m| m.id == target.module_id) {
             Some(m) => m,
@@ -83,14 +85,24 @@ pub fn check_imports(
                     from: file_module.id.clone(),
                     to: target_module.id.clone(),
                     from_file: file_path.to_string(),
-                    import: imp.clone(),
+                    import: dep.clone(),
                     message: rule.description.clone().unwrap_or_default(),
-                    severity: "CRITICAL".to_string(), // import 级结构违规（DENY）→ 硬拦
+                    severity: "CRITICAL".to_string(), // 结构违规（DENY）→ 硬拦
                 });
             }
         }
     }
     violations
+}
+
+/// 兼容封装（B1 import 级 / B2 hook `--imports` 路径）：判定逻辑同 check_dependencies
+pub fn check_imports(
+    arch: &ArchModel,
+    file_path: &str,
+    package_hint: Option<&str>,
+    imports: &[String],
+) -> Vec<CodeViolation> {
+    check_dependencies(arch, file_path, package_hint, imports)
 }
 
 /// 序列化为 YAML 输出（guard-validate CLI / agent 消费）

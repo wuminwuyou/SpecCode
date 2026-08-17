@@ -321,3 +321,151 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
 
     Ok(ScanResult { objects, deps })
 }
+
+// ---------- B3 依赖提取（M2.5 代码级检查，B1 正则 import 的扩展）----------
+//
+// ⚠️ 方案 B（2026-08-17）：MVP 用正则提取「可靠子集」——import + extends + implements
+//    + 全限定名引用，覆盖主要绕过形态（继承链藏依赖 / 全限定名直引）。
+//    字段类型 / 方法调用（calls）正则不可靠，留给后续「扫描器统一优化」里程碑
+//    用 tree-sitter 提取器替换（届时只换本函数实现，判定层不动）。
+
+/// 剥离 Java 注释 / 字符串 / 字符字面量（保留换行），避免正则误抓
+fn strip_java_lexicals(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let chars: Vec<char> = content.chars().collect();
+    let n = chars.len();
+    let mut i = 0;
+    while i < n {
+        let c = chars[i];
+        // 行注释 //
+        if c == '/' && i + 1 < n && chars[i + 1] == '/' {
+            while i < n && chars[i] != '\n' {
+                out.push(' ');
+                i += 1;
+            }
+            continue;
+        }
+        // 块注释 /* */
+        if c == '/' && i + 1 < n && chars[i + 1] == '*' {
+            out.push(' ');
+            i += 1;
+            while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
+                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+                i += 1;
+            }
+            i += 2.min(n - i);
+            out.push(' ');
+            continue;
+        }
+        // 字符串 "..."（保留换行位置）
+        if c == '"' {
+            out.push(' ');
+            i += 1;
+            while i < n && chars[i] != '"' {
+                if chars[i] == '\\' && i + 1 < n {
+                    i += 1;
+                }
+                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+                i += 1;
+            }
+            if i < n {
+                out.push(' ');
+            }
+            i += 1;
+            continue;
+        }
+        // 字符字面量 '...'
+        if c == '\'' {
+            out.push(' ');
+            i += 1;
+            while i < n && chars[i] != '\'' {
+                if chars[i] == '\\' && i + 1 < n {
+                    i += 1;
+                }
+                out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+                i += 1;
+            }
+            if i < n {
+                out.push(' ');
+            }
+            i += 1;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// 类型引用 → 类名（去泛型）：`com.x.Y` → `com.x.Y`；`Base<T>` → `Base`
+fn simple_or_fqn(t: &str) -> Option<String> {
+    let base = t.split('<').next().unwrap_or(t).trim();
+    if base.is_empty() {
+        None
+    } else {
+        Some(base.to_string())
+    }
+}
+
+/// 提取一个文件的所有依赖目标（全限定类名）——B3 正则版
+///
+/// 三类可靠形态：import + extends + implements + 全限定名引用。
+/// 非 Java 语言回退到 extract_imports（原行为）。
+/// ⚠️ 临时实现：后续 tree-sitter 提取器替换本函数（签名不变）。
+pub fn extract_deps(content: &str, lang: &str) -> Vec<String> {
+    if lang != "java" {
+        return extract_imports(content, lang);
+    }
+    let src = strip_java_lexicals(content);
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    // 1. import（现有逻辑）
+    for imp in extract_imports(&src, "java") {
+        if seen.insert(imp.clone()) {
+            out.push(imp);
+        }
+    }
+
+    // 2. extends：class/interface/enum/record X extends Y
+    let ext_re = Regex::new(r"(?m)\b(?:class|interface|enum|record)\s+\w+\s+extends\s+([\w$.<>]+)").unwrap();
+    for c in ext_re.captures_iter(&src) {
+        if let Some(m) = c.get(1) {
+            if let Some(fqn) = simple_or_fqn(m.as_str()) {
+                if seen.insert(fqn.clone()) {
+                    out.push(fqn);
+                }
+            }
+        }
+    }
+
+    // 3. implements：class X implements A, B, C
+    let imp_re = Regex::new(r"(?m)\bclass\s+\w+\s+implements\s+([\w$.,\s<>]+)").unwrap();
+    for c in imp_re.captures_iter(&src) {
+        if let Some(m) = c.get(1) {
+            for part in m.as_str().split(',') {
+                if let Some(fqn) = simple_or_fqn(part) {
+                    if seen.insert(fqn.clone()) {
+                        out.push(fqn);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. 全限定名引用：小写/混合前缀 + 大写类名（可嵌套类），排除 import/package 行
+    let fqn_re = Regex::new(r"\b(?:[a-z_$][\w$]*\.)+[A-Z][\w$]*(?:\.[A-Z][\w$]*)*").unwrap();
+    for m in fqn_re.find_iter(&src) {
+        let line_start = src[..m.start()].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let trimmed = src[line_start..].trim_start();
+        if trimmed.starts_with("import ") || trimmed.starts_with("package ") {
+            continue; // import 已单独提取；package 不是依赖
+        }
+        let s = m.as_str().to_string();
+        if seen.insert(s.clone()) {
+            out.push(s);
+        }
+    }
+
+    out
+}

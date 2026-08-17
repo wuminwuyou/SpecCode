@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use spec_domain::arch::parse_arch_yaml;
-use spec_server::teach;
+use spec_server::{eval, teach};
 
 // 模板：编译期嵌入（include_str!），单 bin 自包含；改模板需重编译
 const T_SKILL: &str = include_str!("../../templates/SKILL.md");
@@ -57,9 +57,10 @@ fn main() {
     let cmd = args.get(1).map(|s| s.as_str());
     match cmd {
         Some("init") => run_init(&args[2..]),
+        Some("eval") => run_eval(&args[2..]),
         _ => {
             eprintln!(
-                "speccode — SpecCode CLI\n\n用法:\n  speccode init [--project <dir>] [--mode greenfield|brownfield] [--bin-path <dir>] [--dry-run] [--force]\n\n渐进收编规划: guard/teach/semantic/arch 子命令待接入"
+                "speccode — SpecCode CLI\n\n用法:\n  speccode init [--project <dir>] [--mode greenfield|brownfield] [--bin-path <dir>] [--dry-run] [--force]\n  speccode eval [--arch <architecture.yaml>] [--scenarios <yaml>] [--report <out.md>]\n\n渐进收编规划: guard/teach/semantic/arch 子命令待接入"
             );
             std::process::exit(1);
         }
@@ -181,6 +182,83 @@ fn run_init(args: &[String]) {
         }
     }
     println!("\n完成。后续：architecture.yaml 变更后重跑 `speccode teach index`（或 gen-teach-index）重新生成薄索引。");
+}
+
+// ---------- speccode eval ----------
+
+/// 离线护栏评测：内置 demo 架构 + 内置剧本集开箱即用；--arch/--scenarios 可覆盖
+fn run_eval(args: &[String]) {
+    let mut arch_path: Option<String> = None;
+    let mut scenarios_path: Option<String> = None;
+    let mut report_path: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--arch" => {
+                arch_path = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--scenarios" => {
+                scenarios_path = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--report" => {
+                report_path = args.get(i + 1).cloned();
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+
+    let model = match &arch_path {
+        Some(p) => {
+            let yaml = match std::fs::read_to_string(p) {
+                Ok(y) => y,
+                Err(e) => {
+                    eprintln!("读取 {} 失败: {}", p, e);
+                    std::process::exit(1);
+                }
+            };
+            match parse_arch_yaml(&yaml) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("解析失败: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        None => match parse_arch_yaml(eval::demo_arch_yaml()) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("内置 demo 架构解析失败: {}", e);
+                std::process::exit(1);
+            }
+        },
+    };
+
+    let scenarios = match &scenarios_path {
+        Some(p) => {
+            let yaml = match std::fs::read_to_string(p) {
+                Ok(y) => y,
+                Err(e) => {
+                    eprintln!("读取 {} 失败: {}", p, e);
+                    std::process::exit(1);
+                }
+            };
+            eval::load_scenarios_from_yaml(&yaml)
+        }
+        None => eval::builtin_scenarios(),
+    };
+
+    let report = eval::evaluate(&model, &scenarios);
+    let md = eval::serialize_report(&report);
+    if let Some(rp) = &report_path {
+        match std::fs::write(rp, &md) {
+            Ok(_) => println!("报告 → {}", rp),
+            Err(e) => eprintln!("写入报告失败: {}", e),
+        }
+    }
+    println!("{}", md);
 }
 
 /// 规划所有动作（幂等判断在 plan 阶段完成）

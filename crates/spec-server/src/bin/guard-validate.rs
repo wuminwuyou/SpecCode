@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use spec_domain::arch::parse_arch_yaml;
-use spec_domain::codecheck::{check_imports, serialize_violations};
+use spec_domain::codecheck::{check_dependencies, serialize_violations};
 use spec_domain::retrieval::resolve_component;
-use spec_scan::scan::extract_imports;
+use spec_scan::scan::extract_deps;
 
 /// 提取 package 声明（新文件不在源码树时用于解析所属模块）
 fn extract_package(content: &str) -> Option<String> {
@@ -91,14 +91,15 @@ fn main() {
         }
     };
 
-    // B2 diff 增量：--imports 时只校验指定 import（hook 传新增 import），否则提取全部
+    // B2 diff 增量：--imports 时只校验指定 import（hook 传新增 import）；
+    // 否则整文件模式用 B3 五关系提取（import + extends + implements + 全限定名引用，正则版）
     let imports: Vec<String> = match &explicit_imports {
         Some(list) => list
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect(),
-        None => extract_imports(&content, "java"),
+        None => extract_deps(&content, "java"),
     };
     let package = extract_package(&content);
     let module = resolve_component(&model, &file);
@@ -122,7 +123,7 @@ fn main() {
         println!("  - {}", imp);
     }
 
-    let violations = check_imports(&model, &file, package.as_deref(), &imports);
+    let violations = check_dependencies(&model, &file, package.as_deref(), &imports);
     println!();
     print!("{}", serialize_violations(&violations));
     if violations.is_empty() {
