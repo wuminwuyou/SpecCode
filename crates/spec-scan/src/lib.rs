@@ -36,4 +36,6 @@ pub trait Scanner {
 }
 
 pub mod java_tree;
+pub mod rust_tree;
 pub mod scan;
+pub mod ts_tree;

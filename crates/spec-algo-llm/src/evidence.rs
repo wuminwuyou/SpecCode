@@ -29,6 +29,20 @@ pub fn role_of(name: &str) -> &'static str {
         "Exception"
     } else if l.contains("util") || l.contains("helper") || l.contains("constant") {
         "Util"
+    } else if l.ends_with("mod.rs") || l == "lib.rs" || l == "main.rs" {
+        "Module"
+    } else if l.contains("engine") || l.contains("rule_engine") || l.contains("baseline") {
+        "Engine"
+    } else if l.contains("skeleton") || l.contains("assemble") || l.contains("recover") {
+        "Algo"
+    } else if l.contains("layout") {
+        "Layout"
+    } else if l.contains("retrieval") || l.contains("codecheck") {
+        "Check"
+    } else if l.contains("canvas") || l.contains("editor") || l.contains("node") {
+        "UI"
+    } else if l.ends_with(".tsx") || l.ends_with(".ts") {
+        "Component"
     } else {
         "Other"
     }
@@ -42,6 +56,11 @@ fn pkg_segments(id: &str, lang: &str) -> Vec<String> {
         segs
     } else {
         let mut segs: Vec<String> = id.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
+        // 剥 workspace 容器目录段（crates/ apps/ —— Rust workspace 常见约定），
+        // 让 top 段 = crate 名 / 应用名（模块粒度），而非容器目录
+        if segs.first().map(|s| s == "crates" || s == "apps").unwrap_or(false) {
+            segs.remove(0);
+        }
         segs.pop(); // 文件名
         segs
     }

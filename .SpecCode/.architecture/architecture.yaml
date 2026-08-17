@@ -1,0 +1,331 @@
+modules:
+- components:
+  - description: ''
+    id: c-1
+    name: domain-core
+    packages:
+    - crates/spec-domain/src/arch.rs
+    - crates/spec-domain/src/baseline/mod.rs
+    - crates/spec-domain/src/codecheck.rs
+    - crates/spec-domain/src/engine.rs
+    - crates/spec-domain/src/ir/component.rs
+    - crates/spec-domain/src/ir/exemption.rs
+    - crates/spec-domain/src/ir/mod.rs
+    - crates/spec-domain/src/ir/module.rs
+    - crates/spec-domain/src/ir/relation.rs
+    - crates/spec-domain/src/ir/rule.rs
+    - crates/spec-domain/src/lib.rs
+    - crates/spec-domain/src/retrieval.rs
+    - crates/spec-domain/src/rule_engine/mod.rs
+  description: LLM 归属（confidence 0.90）：The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  id: m-1
+  kind: layer
+  level: 0
+  name: domain
+- components:
+  - description: ''
+    id: c-2
+    name: scanner
+    packages:
+    - crates/spec-scan/src/java_tree.rs
+    - crates/spec-scan/src/lib.rs
+    - crates/spec-scan/src/rust_tree.rs
+    - crates/spec-scan/src/scan.rs
+    - crates/spec-scan/src/ts_tree.rs
+  - description: ''
+    id: c-3
+    name: llm-integration
+    packages:
+    - crates/spec-llm/src/lib.rs
+  description: LLM 归属（confidence 0.70）：The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  id: m-2
+  kind: layer
+  level: 1
+  name: infrastructure
+- components:
+  - description: ''
+    id: c-4
+    name: algorithm-execution
+    packages:
+    - crates/spec-algo/src/assemble/mod.rs
+    - crates/spec-algo/src/lib.rs
+    - crates/spec-algo/src/module/mdg.rs
+    - crates/spec-algo/src/module/mod.rs
+    - crates/spec-algo/src/module/search.rs
+    - crates/spec-algo/src/module/turbo_mq.rs
+    - crates/spec-algo/src/naming.rs
+    - crates/spec-algo/src/skeleton/l2.rs
+    - crates/spec-algo/src/skeleton/mod.rs
+  - description: ''
+    id: c-5
+    name: llm-algorithm-execution
+    packages:
+    - crates/spec-algo-llm/src/evidence.rs
+    - crates/spec-algo-llm/src/lib.rs
+    - crates/spec-algo-llm/src/llm_yaml.rs
+    - crates/spec-algo-llm/src/prompt.rs
+    - crates/spec-algo-llm/src/recover.rs
+    - crates/spec-algo-llm/src/serialize.rs
+  - description: ''
+    id: c-6
+    name: evaluation
+    packages:
+    - crates/spec-eval/src/bunch.rs
+    - crates/spec-eval/src/config.rs
+    - crates/spec-eval/src/ds.rs
+    - crates/spec-eval/src/lib.rs
+    - crates/spec-eval/src/main.rs
+    - crates/spec-eval/src/metrics.rs
+  description: LLM 归属（confidence 0.80）：The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  id: m-3
+  kind: layer
+  level: 2
+  name: application
+- components:
+  - description: ''
+    id: c-7
+    name: server
+    packages:
+    - crates/spec-server/src/api/baseline.rs
+    - crates/spec-server/src/api/check.rs
+    - crates/spec-server/src/api/guard.rs
+    - crates/spec-server/src/api/layout.rs
+    - crates/spec-server/src/api/mod.rs
+    - crates/spec-server/src/api/reverse.rs
+    - crates/spec-server/src/api/spec.rs
+    - crates/spec-server/src/bin/gen-arch-llm.rs
+    - crates/spec-server/src/bin/gen-arch.rs
+    - crates/spec-server/src/bin/gen-rules-agent.rs
+    - crates/spec-server/src/bin/gen-teach-index.rs
+    - crates/spec-server/src/bin/guard-query.rs
+    - crates/spec-server/src/bin/guard-validate.rs
+    - crates/spec-server/src/bin/semantic.rs
+    - crates/spec-server/src/bin/speccode.rs
+    - crates/spec-server/src/eval.rs
+    - crates/spec-server/src/git.rs
+    - crates/spec-server/src/health.rs
+    - crates/spec-server/src/layout.rs
+    - crates/spec-server/src/lib.rs
+    - crates/spec-server/src/main.rs
+    - crates/spec-server/src/teach.rs
+    - crates/spec-server/templates/specguard-hook.py
+  - description: ''
+    id: c-8
+    name: web-ui
+    packages:
+    - apps/web/src/api.ts
+    - apps/web/src/App.tsx
+    - apps/web/src/canvas/Canvas.tsx
+    - apps/web/src/editor/Editor.tsx
+    - apps/web/src/main.tsx
+    - apps/web/src/nodes/CardNode.tsx
+    - apps/web/src/nodes/CurvedEdge.tsx
+    - apps/web/src/nodes/LayerNode.tsx
+    - apps/web/src/theme.ts
+    - apps/web/src/types.ts
+  description: LLM 归属（confidence 0.70）：The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  id: m-4
+  kind: layer
+  level: 3
+  name: presentation
+projectId: recovered-llm
+recovery:
+  ambiguities:
+  - scope=Placement of spec-llm | evidence=spec-llm has no dependency edge in the top-10 list and only one Module role, so it is unclear whether it is infrastructure or application-level logic. | confidence=0.60
+  - scope=Exact L3 component boundaries inside each top-level package | evidence=Only naming-role counts are provided, not class names or subpackages, so the L3 components are package-level functional units rather than recovered internal boundaries. | confidence=0.50
+  - scope=Alternative architecture interpretation | evidence=The top-level package names could also be seen as independent modules, making modular-domains a plausible alternative to DDD-layered. | confidence=0.40
+  architecture_type: DDD-layered
+  mode: llm
+  reason: The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  source: C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode
+relations:
+- from: c-4
+  id: rel-1
+  to: c-1
+  type: DEPENDS_ON
+  weight: 65
+- from: c-4
+  id: rel-2
+  to: c-2
+  type: DEPENDS_ON
+  weight: 10
+- from: c-5
+  id: rel-3
+  to: c-1
+  type: DEPENDS_ON
+  weight: 13
+- from: c-5
+  id: rel-4
+  to: c-2
+  type: DEPENDS_ON
+  weight: 10
+- from: c-5
+  id: rel-5
+  to: c-3
+  type: DEPENDS_ON
+  weight: 1
+- from: c-6
+  id: rel-6
+  to: c-1
+  type: DEPENDS_ON
+  weight: 13
+- from: c-6
+  id: rel-7
+  to: c-2
+  type: DEPENDS_ON
+  weight: 10
+- from: c-6
+  id: rel-8
+  to: c-4
+  type: DEPENDS_ON
+  weight: 9
+- from: c-7
+  id: rel-9
+  to: c-1
+  type: DEPENDS_ON
+  weight: 130
+- from: c-7
+  id: rel-10
+  to: c-2
+  type: DEPENDS_ON
+  weight: 25
+- from: c-7
+  id: rel-11
+  to: c-3
+  type: DEPENDS_ON
+  weight: 1
+- from: c-7
+  id: rel-12
+  to: c-4
+  type: DEPENDS_ON
+  weight: 18
+- from: c-7
+  id: rel-13
+  to: c-5
+  type: DEPENDS_ON
+  weight: 6
+rules:
+- description: m-4 不能依赖 m-3（反向分层）
+  from: m-4
+  id: r-g-001
+  scope: GLOBAL
+  text: null
+  to: m-3
+  type: DENY
+- description: m-4 不能依赖 m-1（反向分层）
+  from: m-4
+  id: r-g-002
+  scope: GLOBAL
+  text: null
+  to: m-1
+  type: DENY
+- description: m-3 不能依赖 m-1（反向分层）
+  from: m-3
+  id: r-g-003
+  scope: GLOBAL
+  text: null
+  to: m-1
+  type: DENY
+- description: m-3 不能依赖 m-2（反向分层）
+  from: m-3
+  id: r-g-004
+  scope: GLOBAL
+  text: null
+  to: m-2
+  type: DENY
+- description: m-4 不能依赖 m-2（反向分层）
+  from: m-4
+  id: r-g-005
+  scope: GLOBAL
+  text: null
+  to: m-2
+  type: DENY
+- description: 跨模块直连 c-4 → c-1（豁免候选）
+  from: c-4
+  id: r-l-001
+  scope: LOCAL
+  text: null
+  to: c-1
+  type: ALLOW
+- description: 跨模块直连 c-4 → c-2（豁免候选）
+  from: c-4
+  id: r-l-002
+  scope: LOCAL
+  text: null
+  to: c-2
+  type: ALLOW
+- description: 跨模块直连 c-5 → c-1（豁免候选）
+  from: c-5
+  id: r-l-003
+  scope: LOCAL
+  text: null
+  to: c-1
+  type: ALLOW
+- description: 跨模块直连 c-5 → c-2（豁免候选）
+  from: c-5
+  id: r-l-004
+  scope: LOCAL
+  text: null
+  to: c-2
+  type: ALLOW
+- description: 跨模块直连 c-5 → c-3（豁免候选）
+  from: c-5
+  id: r-l-005
+  scope: LOCAL
+  text: null
+  to: c-3
+  type: ALLOW
+- description: 跨模块直连 c-6 → c-1（豁免候选）
+  from: c-6
+  id: r-l-006
+  scope: LOCAL
+  text: null
+  to: c-1
+  type: ALLOW
+- description: 跨模块直连 c-6 → c-2（豁免候选）
+  from: c-6
+  id: r-l-007
+  scope: LOCAL
+  text: null
+  to: c-2
+  type: ALLOW
+- description: 跨模块直连 c-7 → c-1（豁免候选）
+  from: c-7
+  id: r-l-008
+  scope: LOCAL
+  text: null
+  to: c-1
+  type: ALLOW
+- description: 跨模块直连 c-7 → c-2（豁免候选）
+  from: c-7
+  id: r-l-009
+  scope: LOCAL
+  text: null
+  to: c-2
+  type: ALLOW
+- description: 跨模块直连 c-7 → c-3（豁免候选）
+  from: c-7
+  id: r-l-010
+  scope: LOCAL
+  text: null
+  to: c-3
+  type: ALLOW
+- description: 跨模块直连 c-7 → c-4（豁免候选）
+  from: c-7
+  id: r-l-011
+  scope: LOCAL
+  text: null
+  to: c-4
+  type: ALLOW
+- description: 跨模块直连 c-7 → c-5（豁免候选）
+  from: c-7
+  id: r-l-012
+  scope: LOCAL
+  text: null
+  to: c-5
+  type: ALLOW
+system:
+  description: The code separates a shared domain model (spec-domain), infrastructure capabilities (spec-scan, spec-llm), application-level algorithm/evaluation logic (spec-algo, spec-algo-llm, spec-eval), and presentation/server/web layers, with the dependency flow pointing inward toward spec-domain and spec-scan.
+  name: LLM 恢复架构（DDD-layered）
+  type: DDD-layered
+version: '1.0'

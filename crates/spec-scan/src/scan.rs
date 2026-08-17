@@ -48,6 +48,7 @@ fn lang_of(ext: &str) -> Option<&'static str> {
     match ext {
         "java" => Some("java"),
         "ts" | "tsx" | "js" | "jsx" => Some("ts"),
+        "rs" => Some("rs"),
         "py" => Some("py"),
         "go" => Some("go"),
         "cs" => Some("cs"),
@@ -315,15 +316,36 @@ pub fn scan_lite(project_root: &Path, cfg: &ScanConfig) -> Result<ScanResult> {
     })
 }
 
-/// 提取一个文件的所有依赖目标（全限定类名）——tree-sitter 版（扫描器统一优化）
+/// 提取一个文件的所有依赖目标（全限定类名/模块路径）——tree-sitter 版（多语言 AST）
 ///
-/// 五关系：import + extends + implements + 字段类型 + 方法调用 receiver（可靠子集）。
-/// 符号解析：full（含 `.`）直接用；simple 查 import 映射 → full；未 import 的 simple
-/// 跳过（保守，避免误报）。非 Java 语言回退到 extract_imports（原行为）。
+/// 各语言：java 五关系（import/extends/implements/字段/调用）；rust use 首段（crate 名）；
+/// ts import 目标；其余回退 extract_imports（正则）。
 pub fn extract_deps(content: &str, lang: &str) -> Vec<String> {
-    if lang != "java" {
-        return extract_imports(content, lang);
+    match lang {
+        "java" => extract_java_deps(content),
+        "rs" => {
+            let refs = crate::rust_tree::parse_rust(content);
+            refs.uses
+                .iter()
+                .filter_map(|u| {
+                    let first = u.split("::").next().unwrap_or(u);
+                    match first {
+                        "crate" | "super" | "self" => None, // 内部模块，跳过
+                        _ => Some(first.to_string()),
+                    }
+                })
+                .collect()
+        }
+        "ts" => {
+            let refs = crate::ts_tree::parse_ts(content);
+            refs.imports.clone()
+        }
+        _ => extract_imports(content, lang),
     }
+}
+
+/// Java 五关系提取（tree-sitter）：import + extends + implements + 字段/局部变量类型 + 调用 receiver
+fn extract_java_deps(content: &str) -> Vec<String> {
     let refs = crate::java_tree::parse_java(content);
     let mut import_map: HashMap<String, String> = HashMap::new();
     for imp in &refs.imports {
@@ -374,19 +396,52 @@ fn resolve_other_targets(
     fqn_to_rel: &HashMap<String, String>,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    for imp in extract_imports(content, lang) {
-        let t = match lang {
-            "ts" => resolve_ts_import(&imp, rel, index, fqn_to_rel),
-            "py" => resolve_py_import(&imp, index),
-            "go" => resolve_go_import(&imp, index),
-            "cs" => resolve_cs_import(&imp, index),
-            _ => None,
-        };
-        if let Some(t) = t {
-            out.push(t);
+    match lang {
+        "ts" => {
+            // tree-sitter 提取 import（替代正则），相对路径 resolver 复用
+            let refs = crate::ts_tree::parse_ts(content);
+            for imp in &refs.imports {
+                if let Some(t) = resolve_ts_import(imp, rel, index, fqn_to_rel) {
+                    out.push(t);
+                }
+            }
+        }
+        "rs" => {
+            resolve_rust_imports(content, index, &mut out);
+        }
+        _ => {
+            for imp in extract_imports(content, lang) {
+                let t = match lang {
+                    "py" => resolve_py_import(&imp, index),
+                    "go" => resolve_go_import(&imp, index),
+                    "cs" => resolve_cs_import(&imp, index),
+                    _ => None,
+                };
+                if let Some(t) = t {
+                    out.push(t);
+                }
+            }
         }
     }
     out
+}
+
+/// Rust use 首段（crate 名）→ 匹配对象（rel 路径含 crate 目录段，下划线→连字符映射）
+fn resolve_rust_imports(content: &str, index: &HashMap<String, usize>, out: &mut Vec<String>) {
+    let refs = crate::rust_tree::parse_rust(content);
+    for u in &refs.uses {
+        let first = u.split("::").next().unwrap_or(u);
+        if matches!(first, "crate" | "super" | "self") {
+            continue; // 内部模块（crate:: / super:: / self::），非外部 crate 依赖
+        }
+        let dir = first.replace('_', "-"); // spec_domain → spec-domain
+        for id in index.keys() {
+            // rel 路径任意段含 crate 目录（如 crates/spec-domain/src/lib.rs）
+            if id.split('/').any(|seg| seg == dir || seg == first) {
+                out.push(id.clone());
+            }
+        }
+    }
 }
 
 /// TS/JS：相对导入 → 匹配对象（扩展名猜测 + index.ts 等）

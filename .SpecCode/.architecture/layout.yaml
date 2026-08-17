@@ -1,0 +1,189 @@
+version: '1.0'
+viewport:
+  x: 0.0
+  y: 0.0
+  zoom: 0.0
+nodes:
+  c-6:
+    label: evaluation
+    parent_id: l-m-3
+    position:
+      x: 464.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  c-5:
+    label: llm-algorithm-execution
+    parent_id: l-m-3
+    position:
+      x: 244.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  c-2:
+    label: scanner
+    parent_id: l-m-2
+    position:
+      x: 24.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  c-4:
+    label: algorithm-execution
+    parent_id: l-m-3
+    position:
+      x: 24.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  l-m-1:
+    label: domain
+    position:
+      x: 40.0
+      y: 40.0
+    collapsed: false
+    size:
+      width: 400.0
+      height: 172.0
+  l-m-2:
+    label: infrastructure
+    position:
+      x: 40.0
+      y: 272.0
+    collapsed: false
+    size:
+      width: 468.0
+      height: 172.0
+  c-7:
+    label: server
+    parent_id: l-m-4
+    position:
+      x: 24.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  c-8:
+    label: web-ui
+    parent_id: l-m-4
+    position:
+      x: 244.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  l-m-3:
+    label: application
+    position:
+      x: 40.0
+      y: 504.0
+    collapsed: false
+    size:
+      width: 688.0
+      height: 172.0
+  c-1:
+    label: domain-core
+    parent_id: l-m-1
+    position:
+      x: 24.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+  l-m-4:
+    label: presentation
+    position:
+      x: 40.0
+      y: 736.0
+    collapsed: false
+    size:
+      width: 468.0
+      height: 172.0
+  c-3:
+    label: llm-integration
+    parent_id: l-m-2
+    position:
+      x: 244.0
+      y: 48.0
+    collapsed: false
+    size:
+      width: 200.0
+      height: 100.0
+edges:
+  c-4--c-1:
+    source: c-4
+    target: c-1
+    type: smoothstep
+    label: DEPENDS_ON
+  c-4--c-2:
+    source: c-4
+    target: c-2
+    type: smoothstep
+    label: DEPENDS_ON
+  c-6--c-1:
+    source: c-6
+    target: c-1
+    type: smoothstep
+    label: DEPENDS_ON
+  c-6--c-2:
+    source: c-6
+    target: c-2
+    type: smoothstep
+    label: DEPENDS_ON
+  c-6--c-4:
+    source: c-6
+    target: c-4
+    type: smoothstep
+    label: DEPENDS_ON
+  c-5--c-2:
+    source: c-5
+    target: c-2
+    type: smoothstep
+    label: DEPENDS_ON
+  c-7--c-1:
+    source: c-7
+    target: c-1
+    type: smoothstep
+    label: DEPENDS_ON
+  c-5--c-1:
+    source: c-5
+    target: c-1
+    type: smoothstep
+    label: DEPENDS_ON
+  c-5--c-3:
+    source: c-5
+    target: c-3
+    type: smoothstep
+    label: DEPENDS_ON
+  c-7--c-3:
+    source: c-7
+    target: c-3
+    type: smoothstep
+    label: DEPENDS_ON
+  c-7--c-2:
+    source: c-7
+    target: c-2
+    type: smoothstep
+    label: DEPENDS_ON
+  c-7--c-5:
+    source: c-7
+    target: c-5
+    type: smoothstep
+    label: DEPENDS_ON
+  c-7--c-4:
+    source: c-7
+    target: c-4
+    type: smoothstep
+    label: DEPENDS_ON
+architecture_type: DDD-layered

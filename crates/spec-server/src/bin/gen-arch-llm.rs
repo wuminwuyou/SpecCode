@@ -31,6 +31,7 @@ fn main() {
         "src".to_string(),
         "app".to_string(),
     ];
+    let mut excludes: Vec<String> = vec![];
     let mut api_key: Option<String> = std::env::var("DEEPSEEK_API_KEY").ok();
     let mut i = 2;
     while i < args.len() {
@@ -49,6 +50,12 @@ fn main() {
                 }
                 i += 2;
             }
+            "--excludes" => {
+                if let Some(r) = args.get(i + 1) {
+                    excludes = r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                }
+                i += 2;
+            }
             "--api-key" => {
                 api_key = args.get(i + 1).cloned();
                 i += 2;
@@ -62,7 +69,7 @@ fn main() {
     }
 
     // 阶段 0：扫描（确定性事实层）
-    let cfg = ScanConfig { roots, excludes: vec![] };
+    let cfg = ScanConfig { roots, excludes };
     let scan = match scan_lite(Path::new(source_root), &cfg) {
         Ok(s) => s,
         Err(e) => {
