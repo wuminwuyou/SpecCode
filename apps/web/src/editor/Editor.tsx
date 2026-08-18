@@ -2,8 +2,10 @@
 // 语言按扩展名映射（IDE 式语法高亮，非"简单打开文本"）；保存（Ctrl+S / 按钮）→ /api/file PUT
 // base_hash 冲突检测；is_arch（architecture.yaml）保存成功 → dispatch 'spec-saved'（画布/规则刷新）
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MonacoEditor from '@monaco-editor/react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { fetchFile, saveFile } from '../api'
 
 export interface OpenedFile {
@@ -38,6 +40,20 @@ function langOf(name: string): string {
   return LANG[ext] ?? 'plaintext'
 }
 
+// Markdown 渲染（marked → DOMPurify 消毒，防 .md 内恶意 HTML）
+function MarkdownPreview({ content }: { content: string }) {
+  const html = useMemo(() => {
+    const raw = marked.parse(content, { async: false })
+    return DOMPurify.sanitize(typeof raw === 'string' ? raw : content)
+  }, [content])
+  return (
+    <div
+      className="md-preview flex-1 min-w-0 overflow-auto p-4 border-l border-sc-border"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
+}
+
 export function Editor({ file }: { file: OpenedFile | null }) {
   const [content, setContent] = useState('')
   const [hash, setHash] = useState('')
@@ -45,6 +61,8 @@ export function Editor({ file }: { file: OpenedFile | null }) {
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [status, setStatus] = useState('加载中…')
+  // Markdown 分栏预览：edit（编辑）/ split（编辑+预览）/ preview（仅预览）
+  const [mode, setMode] = useState<'edit' | 'split' | 'preview'>('edit')
   const loading = useRef(false)
   const loadedContent = useRef('')
   const saveRef = useRef<(force?: boolean) => void>(() => {})
@@ -70,6 +88,11 @@ export function Editor({ file }: { file: OpenedFile | null }) {
   useEffect(() => {
     if (file) load(file)
   }, [file, load])
+
+  // 切换文件 → 重置预览模式（保持编辑态）
+  useEffect(() => {
+    setMode('edit')
+  }, [file?.path])
 
   // 外部修改 architecture.yaml（画布 rename/delete/move 等）→ 若当前打开的是规约且无未保存修改，重新加载
   useEffect(() => {
@@ -113,6 +136,27 @@ export function Editor({ file }: { file: OpenedFile | null }) {
     )
   }
 
+  const isMarkdown = file.name.toLowerCase().endsWith('.md')
+
+  // Markdown 编辑/分栏/预览 分段切换
+  const modeBtn = (m: 'edit' | 'split' | 'preview', label: string) => (
+    <button
+      onClick={() => setMode(m)}
+      style={{
+        padding: '1px 8px',
+        fontSize: 11,
+        cursor: 'pointer',
+        color: mode === m ? '#58a6ff' : '#8b949e',
+        background: mode === m ? 'rgba(56,139,253,0.15)' : 'transparent',
+        border: '1px solid',
+        borderColor: mode === m ? 'rgba(56,139,253,0.4)' : '#30363d',
+        borderRadius: 4,
+      }}
+    >
+      {label}
+    </button>
+  )
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div
@@ -126,6 +170,13 @@ export function Editor({ file }: { file: OpenedFile | null }) {
         }}
       >
         <span style={{ color: '#888', fontSize: 12 }}>{file.name}</span>
+        {isMarkdown && (
+          <span style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
+            {modeBtn('edit', '编辑')}
+            {modeBtn('split', '分栏')}
+            {modeBtn('preview', '预览')}
+          </span>
+        )}
         {dirty && (
           <button
             onClick={() => handleSave(false)}
@@ -147,26 +198,33 @@ export function Editor({ file }: { file: OpenedFile | null }) {
         )}
         <span style={{ color: '#888', fontSize: 12, marginLeft: 'auto' }}>{status}</span>
       </div>
-      <div style={{ flex: 1, minHeight: 0 }}>
-        <MonacoEditor
-          height="100%"
-          language={langOf(file.name)}
-          theme="vs-dark"
-          value={content}
-          onChange={(v) => {
-            setContent(v ?? '')
-            if (!loading.current && (v ?? '') !== loadedContent.current) {
-              setDirty(true)
-              setConflict(false)
-            }
-          }}
-          onMount={(editor, monaco) => {
-            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () =>
-              saveRef.current(false),
-            )
-          }}
-          options={{ minimap: { enabled: false }, wordWrap: 'on' }}
-        />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        {mode !== 'preview' && (
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <MonacoEditor
+              height="100%"
+              language={langOf(file.name)}
+              theme="vs-dark"
+              value={content}
+              onChange={(v) => {
+                setContent(v ?? '')
+                if (!loading.current && (v ?? '') !== loadedContent.current) {
+                  setDirty(true)
+                  setConflict(false)
+                }
+              }}
+              onMount={(editor, monaco) => {
+                editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () =>
+                  saveRef.current(false),
+                )
+              }}
+              options={{ minimap: { enabled: false }, wordWrap: 'on' }}
+            />
+          </div>
+        )}
+        {(mode === 'split' || mode === 'preview') && isMarkdown && (
+          <MarkdownPreview content={content} />
+        )}
       </div>
     </div>
   )
