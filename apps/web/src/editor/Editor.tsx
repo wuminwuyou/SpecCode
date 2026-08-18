@@ -41,6 +41,7 @@ function langOf(name: string): string {
 export function Editor({ file }: { file: OpenedFile | null }) {
   const [content, setContent] = useState('')
   const [hash, setHash] = useState('')
+  const [isArch, setIsArch] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [status, setStatus] = useState('加载中…')
@@ -55,6 +56,7 @@ export function Editor({ file }: { file: OpenedFile | null }) {
       loadedContent.current = d.content
       setContent(d.content)
       setHash(d.hash)
+      setIsArch(d.is_arch)
       setDirty(false)
       setConflict(false)
       setStatus('已加载')
@@ -68,6 +70,15 @@ export function Editor({ file }: { file: OpenedFile | null }) {
   useEffect(() => {
     if (file) load(file)
   }, [file, load])
+
+  // 外部修改 architecture.yaml（画布 rename/delete/move 等）→ 若当前打开的是规约且无未保存修改，重新加载
+  useEffect(() => {
+    const onSpecSaved = () => {
+      if (file && isArch && !dirty) load(file)
+    }
+    window.addEventListener('spec-saved', onSpecSaved)
+    return () => window.removeEventListener('spec-saved', onSpecSaved)
+  }, [file, isArch, dirty, load])
 
   const handleSave = useCallback(
     async (force = false) => {

@@ -1,19 +1,32 @@
-// 中央工作区（设计稿 §11-§21）——EditorTabs + 画布/编辑器 + BottomPanel（违规表/规约校验）
-// 顶部 Tab（§12）：画布 / architecture.yaml；底部 Bottom Panel（§19）：问题 / 规约校验
+// 中央工作区（设计稿 §11-§21）——三栏中间：画布/文件编辑器 tabs + 底部面板
+// 布局模型（VS Code 式）：
+// - 顶部 tab 栏：画布（架构可视化）+ 文件树打开的文件（中间栏多 tab 编辑器）
+// - 中部：active tab 内容（Canvas / Monaco 文件编辑器）
+// - 底部面板：问题 / architecture.yaml（规约编辑专属 tab）/ 规约校验，默认折叠 + 可拖拽调高
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '../canvas/Canvas'
 import { Editor, OpenedFile } from '../editor/Editor'
 import { RulesPanel } from './RulesPanel'
 import { fetchCheck, CheckResult, fetchTree } from '../api'
 
+const TAB_BAR_H = 36 // 底部面板 tab 栏高度（h-9）——折叠时仅剩此高度
+const EXPAND_H = 280 // 点 tab 展开的默认高度
+
+type ViewTab = { kind: 'canvas' } | { kind: 'file'; path: string }
+type BottomTab = 'problems' | 'arch' | 'rules'
+
+// ─── 顶部 editor tab（画布 / 文件，VS Code 式：active 高亮 + × 关闭）───
+
 function EditorTab({
   active,
   onClick,
+  onClose,
   children,
 }: {
   active: boolean
   onClick: () => void
+  onClose?: () => void
   children: React.ReactNode
 }) {
   return (
@@ -26,9 +39,43 @@ function EditorTab({
       }`}
     >
       {children}
+      {onClose && (
+        <span
+          className="text-sc-muted hover:text-sc-text flex-shrink-0"
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          ×
+        </span>
+      )}
     </button>
   )
 }
+
+// ─── 底部 architecture.yaml 编辑器（专属底部 tab，编辑规约 → spec-saved 刷新画布）───
+
+function ArchEditor() {
+  const [arch, setArch] = useState<OpenedFile | null>(null)
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const t = await fetchTree()
+        setArch({ path: t.arch_path, name: 'architecture.yaml' })
+      } catch {
+        // offline
+      }
+    }
+    load()
+    const onChanged = () => load()
+    window.addEventListener('project-changed', onChanged)
+    return () => window.removeEventListener('project-changed', onChanged)
+  }, [])
+  return <Editor file={arch} />
+}
+
+// ─── 问题表（新/已知违规）───
 
 function ProblemTable({ check }: { check: CheckResult | null }) {
   const violations = [
@@ -71,23 +118,18 @@ function ProblemTable({ check }: { check: CheckResult | null }) {
   )
 }
 
-function BottomPanel() {
-  const [tab, setTab] = useState<'problems' | 'editor' | 'rules'>('problems')
-  const [check, setCheck] = useState<CheckResult | null>(null)
-  // 当前打开的编辑器文件（默认 = 当前项目 architecture.yaml；文件树点击 → 切换）
-  const [opened, setOpened] = useState<OpenedFile | null>(null)
+// ─── 底部面板（问题 / architecture.yaml / 规约校验；折叠时仅 tab 栏）───
 
-  const openDefault = useCallback(async () => {
-    try {
-      const t = await fetchTree()
-      setOpened({
-        path: t.arch_path,
-        name: t.arch_path.split(/[\\/]/).pop() || 'architecture.yaml',
-      })
-    } catch {
-      // offline
-    }
-  }, [])
+function BottomPanel({
+  tab,
+  onTabChange,
+  panelH,
+}: {
+  tab: BottomTab
+  onTabChange: (t: BottomTab) => void
+  panelH: number
+}) {
+  const [check, setCheck] = useState<CheckResult | null>(null)
 
   useEffect(() => {
     const load = async () => {
@@ -99,95 +141,172 @@ function BottomPanel() {
     }
     load()
     const onChanged = () => load()
-    const onOpenFile = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { name: string; path: string }
-      setOpened({ path: detail.path, name: detail.name })
-      setTab('editor') // 点击文件 → 切到编辑器 tab
-    }
     window.addEventListener('project-changed', onChanged)
     window.addEventListener('spec-saved', onChanged)
-    window.addEventListener('open-file', onOpenFile)
     return () => {
       window.removeEventListener('project-changed', onChanged)
       window.removeEventListener('spec-saved', onChanged)
-      window.removeEventListener('open-file', onOpenFile)
     }
   }, [])
 
-  // 项目切换 → 重新打开默认规约（当前项目 architecture.yaml）
-  useEffect(() => {
-    openDefault()
-    const onProjectChanged = () => openDefault()
-    window.addEventListener('project-changed', onProjectChanged)
-    return () => window.removeEventListener('project-changed', onProjectChanged)
-  }, [openDefault])
+  const tabBtn = (t: BottomTab, label: React.ReactNode, extra?: string) => (
+    <button
+      onClick={() => onTabChange(t)}
+      className={`h-full px-3 text-xs flex items-center gap-2 ${extra ?? ''} ${
+        tab === t ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
+      }`}
+    >
+      {label}
+    </button>
+  )
 
   return (
-    <div className="h-[280px] border-t border-sc-border flex flex-col flex-shrink-0">
+    <div
+      className="border-t border-sc-border flex flex-col flex-shrink-0 overflow-hidden"
+      style={{ height: panelH }}
+    >
       <div className="h-9 flex items-center border-b border-sc-border flex-shrink-0 bg-sc-elevated">
-        <button
-          onClick={() => setTab('problems')}
-          className={`h-full px-3 text-xs flex items-center gap-2 ${
-            tab === 'problems' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
-          }`}
-        >
-          问题
-          <span className="text-[10px] px-1 rounded bg-sc-error/20 text-sc-error">
-            {check?.total ?? 0}
-          </span>
-        </button>
-        <button
-          onClick={() => setTab('editor')}
-          className={`h-full px-3 text-xs flex items-center gap-1.5 ${
-            tab === 'editor' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
-          }`}
-        >
-          {opened?.name ?? '编辑器'}
-          {opened && (
-            <span
-              className="text-sc-muted hover:text-sc-text"
-              onClick={(e) => {
-                e.stopPropagation()
-                setTab('problems')
-              }}
-            >
-              ×
+        {tabBtn(
+          'problems',
+          <>
+            问题
+            <span className="text-[10px] px-1 rounded bg-sc-error/20 text-sc-error">
+              {check?.total ?? 0}
             </span>
-          )}
-        </button>
-        <button
-          onClick={() => setTab('rules')}
-          className={`h-full px-3 text-xs ${
-            tab === 'rules' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
-          }`}
-        >
-          规约校验
-        </button>
+          </>,
+        )}
+        {tabBtn('arch', 'architecture.yaml')}
+        {tabBtn('rules', '规约校验')}
       </div>
-      <div className="flex-1 overflow-auto">
-        {tab === 'problems' && <ProblemTable check={check} />}
-        {tab === 'editor' && <Editor file={opened} />}
-        {tab === 'rules' && <RulesPanel />}
+      <div className="flex-1 overflow-auto min-h-0">
+        {panelH > TAB_BAR_H &&
+          (tab === 'problems' ? (
+            <ProblemTable check={check} />
+          ) : tab === 'arch' ? (
+            <ArchEditor />
+          ) : (
+            <RulesPanel />
+          ))}
       </div>
     </div>
   )
 }
 
+// ─── WorkspacePanel（画布 + 文件 tabs + 底部面板）───
+
 export function WorkspacePanel() {
+  const [fileTabs, setFileTabs] = useState<OpenedFile[]>([])
+  const [activeTab, setActiveTab] = useState<ViewTab>({ kind: 'canvas' })
+  const [bottomTab, setBottomTab] = useState<BottomTab>('problems')
+  const [panelH, setPanelH] = useState(TAB_BAR_H) // 默认折叠（仅 tab 栏）
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // 文件树点击 → 中间栏编辑器 tab（architecture.yaml 专属底部 tab，避免重复编辑入口）
+  useEffect(() => {
+    const onOpenFile = (e: Event) => {
+      const d = (e as CustomEvent).detail as { name: string; path: string }
+      if (d.name === 'architecture.yaml') {
+        setBottomTab('arch')
+        setPanelH(EXPAND_H)
+        return
+      }
+      setFileTabs((prev) =>
+        prev.some((t) => t.path === d.path) ? prev : [...prev, { path: d.path, name: d.name }],
+      )
+      setActiveTab({ kind: 'file', path: d.path })
+    }
+    const onProjectChanged = () => {
+      setFileTabs([])
+      setActiveTab({ kind: 'canvas' })
+      setBottomTab('problems')
+      setPanelH(TAB_BAR_H)
+    }
+    window.addEventListener('open-file', onOpenFile)
+    window.addEventListener('project-changed', onProjectChanged)
+    return () => {
+      window.removeEventListener('open-file', onOpenFile)
+      window.removeEventListener('project-changed', onProjectChanged)
+    }
+  }, [])
+
+  const closeFile = useCallback(
+    (path: string) => {
+      setFileTabs((prev) => prev.filter((t) => t.path !== path))
+      if (activeTab.kind === 'file' && activeTab.path === path) setActiveTab({ kind: 'canvas' })
+    },
+    [activeTab],
+  )
+
+  // 底部面板高度拖拽（VS Code 式：拖动分隔条调高，最小 = 折叠高度）
+  const startResize = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      const startY = e.clientY
+      const startH = panelH
+      const onMove = (ev: MouseEvent) => {
+        const maxH = containerRef.current ? containerRef.current.clientHeight * 0.7 : 400
+        const next = Math.max(TAB_BAR_H, Math.min(maxH, startH + (startY - ev.clientY)))
+        setPanelH(next)
+      }
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove)
+        window.removeEventListener('mouseup', onUp)
+        document.body.style.cursor = ''
+      }
+      document.body.style.cursor = 'row-resize'
+      window.addEventListener('mousemove', onMove)
+      window.addEventListener('mouseup', onUp)
+    },
+    [panelH],
+  )
+
+  const selectBottomTab = useCallback(
+    (t: BottomTab) => {
+      setBottomTab(t)
+      if (panelH <= TAB_BAR_H) setPanelH(EXPAND_H) // 折叠时点 tab → 展开
+    },
+    [panelH],
+  )
+
+  const openedFile =
+    activeTab.kind === 'file' ? fileTabs.find((f) => f.path === activeTab.path) ?? null : null
+
   return (
-    <div className="flex-1 flex flex-col min-w-0">
-      {/* 顶部：画布（架构可视化，§13 Visual 模式）——代码编辑移底部 BottomPanel */}
-      <div className="h-[42px] flex items-stretch bg-sc-elevated border-b border-sc-border flex-shrink-0">
-        <EditorTab active onClick={() => {}}>
+    <div ref={containerRef} className="flex-1 flex flex-col min-w-0">
+      {/* 顶部 tab 栏：画布 + 文件树打开的文件 */}
+      <div className="h-[42px] flex items-stretch bg-sc-elevated border-b border-sc-border flex-shrink-0 overflow-x-auto">
+        <EditorTab active={activeTab.kind === 'canvas'} onClick={() => setActiveTab({ kind: 'canvas' })}>
           画布
         </EditorTab>
+        {fileTabs.map((f) => (
+          <EditorTab
+            key={f.path}
+            active={activeTab.kind === 'file' && activeTab.path === f.path}
+            onClick={() => setActiveTab({ kind: 'file', path: f.path })}
+            onClose={() => closeFile(f.path)}
+          >
+            {f.name}
+          </EditorTab>
+        ))}
       </div>
-      {/* 内容区：架构画布 */}
+
+      {/* 中部：画布 / 文件编辑器 */}
       <div className="flex-1 min-h-0">
-        <Canvas />
+        {activeTab.kind === 'canvas' ? (
+          <Canvas />
+        ) : (
+          <Editor key={activeTab.path} file={openedFile} />
+        )}
       </div>
-      {/* BottomPanel（§19，280px：问题 / architecture.yaml / 规约校验） */}
-      <BottomPanel />
+
+      {/* 分隔条（拖拽调高底部面板） */}
+      <div
+        onMouseDown={startResize}
+        className="h-1 flex-shrink-0 cursor-row-resize hover:bg-sc-primary/40"
+      />
+
+      {/* 底部面板（默认折叠，仅 tab 栏） */}
+      <BottomPanel tab={bottomTab} onTabChange={selectBottomTab} panelH={panelH} />
     </div>
   )
 }
