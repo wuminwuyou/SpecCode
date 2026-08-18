@@ -1,31 +1,124 @@
 // 资源管理器文件树（react-arborist，VS Code 式——虚拟化/缩进/展开/点击打开）
-// /api/tree 返回项目根树，react-arborist Tree 渲染（虚拟滚动，大项目不卡）
+// 节点图标：内联 SVG（Lucide path，设计稿 §32 线性 1.5）+ 文件扩展名着色（VS Code 默认行为）
+// /api/tree 返回项目根树
 
 import { useCallback, useEffect, useState } from 'react'
 import { Tree, NodeRendererProps } from 'react-arborist'
 import { fetchTree, TreeNode } from '../api'
 
+// ─── 内联 SVG 图标（Lucide，线性 1.5，设计稿 §32）───
+
+function ChevronIcon({ open, leaf }: { open: boolean; leaf: boolean }) {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`text-sc-muted transition-transform duration-100 ${open ? 'rotate-90' : ''}`}
+      style={{ visibility: leaf ? 'hidden' : 'visible' }}
+    >
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  )
+}
+
+function FolderIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-sc-info flex-shrink-0"
+    >
+      {open ? (
+        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+      ) : (
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+      )}
+    </svg>
+  )
+}
+
+function FileIcon({ color }: { color: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="flex-shrink-0"
+    >
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+    </svg>
+  )
+}
+
+// ─── 文件扩展名着色（VS Code 默认：文件名按扩展名着色）───
+
+function extColor(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  const map: Record<string, string> = {
+    ts: '#4ec9b0',
+    tsx: '#4ec9b0',
+    rs: '#ffa657',
+    java: '#4ec9b0',
+    yaml: '#d7ba7d',
+    yml: '#d7ba7d',
+    json: '#d7ba7d',
+    toml: '#d7ba7d',
+    md: '#4ec9b0',
+    py: '#519aba',
+    js: '#f1e05a',
+    go: '#00add8',
+  }
+  return map[ext] ?? '#8b949e'
+}
+
+// ─── 节点渲染（VS Code 式：chevron + 文件夹/文件图标 + 扩展名着色）───
+
 function FileNode({ node, style }: NodeRendererProps<TreeNode>) {
   const active = node.data.name === 'architecture.yaml'
   return (
     <div
-      style={{ ...style }}
-      className={`flex items-center gap-1 rounded cursor-pointer ${
-        active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
-      }`}
+      style={style}
       onClick={(e) => {
         e.stopPropagation()
         if (node.isLeaf) node.activate()
         else node.toggle()
       }}
+      className={`flex items-center gap-1.5 rounded cursor-pointer ${
+        active ? 'sc-selected' : 'hover:bg-sc-hover'
+      }`}
     >
-      <span className="w-4 text-[10px] text-sc-muted flex-shrink-0">
-        {node.isLeaf ? '' : node.isOpen ? '⌄' : '›'}
+      <span className="w-3 flex justify-center flex-shrink-0">
+        <ChevronIcon open={!!node.isOpen} leaf={node.isLeaf} />
       </span>
-      <span className={`text-[11px] flex-shrink-0 ${active ? 'text-sc-info' : 'text-sc-muted'}`}>
-        {node.isLeaf ? '·' : '▸'}
+      {node.isLeaf ? (
+        <FileIcon color={active ? '#58a6ff' : extColor(node.data.name)} />
+      ) : (
+        <FolderIcon open={!!node.isOpen} />
+      )}
+      <span
+        className={`text-[12px] truncate ${active ? 'text-sc-text' : ''}`}
+        style={{ color: !active && node.isLeaf ? extColor(node.data.name) : undefined }}
+      >
+        {node.data.name}
       </span>
-      <span className="text-[12px] truncate">{node.data.name}</span>
     </div>
   )
 }
