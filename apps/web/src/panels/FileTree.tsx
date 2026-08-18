@@ -2,7 +2,7 @@
 // 节点图标：内联 SVG（Lucide path，设计稿 §32 线性 1.5）+ 文件扩展名着色（VS Code 默认行为）
 // /api/tree 返回项目根树
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Tree, NodeRendererProps } from 'react-arborist'
 import { fetchTree, TreeNode } from '../api'
 
@@ -127,6 +127,19 @@ export function FileTree() {
   const [project, setProject] = useState('')
   const [dir, setDir] = useState('')
   const [root, setRoot] = useState<TreeNode[]>([])
+  // Tree 容器实测尺寸（react-arborist 需显式宽高才填满 flex 容器）
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [dims, setDims] = useState({ width: 0, height: 0 })
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const update = () => setDims({ width: el.offsetWidth, height: el.offsetHeight })
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const loadTree = useCallback(async () => {
     try {
@@ -159,28 +172,33 @@ export function FileTree() {
   }
 
   return (
-    <div className="flex-1 overflow-auto py-1">
+    <div className="flex-1 flex flex-col min-h-0">
       {/* 项目 Header（§8） */}
-      <div className="px-2 pt-1 pb-1.5">
+      <div className="px-2 pt-1 pb-1.5 flex-shrink-0">
         <div className="text-[12px] font-semibold text-sc-text">{project || '…'}</div>
         <div className="text-[11px] text-sc-muted truncate">{dir}</div>
       </div>
-      {root.length > 0 && (
-        <Tree
-          data={root}
-          openByDefault={true}
-          rowHeight={22}
-          indent={16}
-          onActivate={onActivate}
-          childrenAccessor={(n) => n.children ?? null}
-          idAccessor={(n) => n.path}
-          disableDrag
-          disableEdit
-          className="text-[12px]"
-        >
-          {FileNode}
-        </Tree>
-      )}
+      {/* Tree 容器：flex-1 min-h-0 + 实测尺寸传给 Tree（react-arborist 填充剩余空间） */}
+      <div ref={containerRef} className="flex-1 min-h-0" style={{ position: 'relative' }}>
+        {dims.height > 0 && root.length > 0 && (
+          <Tree
+            data={root}
+            openByDefault={true}
+            rowHeight={22}
+            indent={16}
+            width={dims.width}
+            height={dims.height}
+            onActivate={onActivate}
+            childrenAccessor={(n) => n.children ?? null}
+            idAccessor={(n) => n.path}
+            disableDrag
+            disableEdit
+            className="text-[12px]"
+          >
+            {FileNode}
+          </Tree>
+        )}
+      </div>
     </div>
   )
 }
