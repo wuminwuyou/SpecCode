@@ -5,6 +5,7 @@ target/
 # Node / TypeScript 外壳
 node_modules/
 dist/
+release/
 *.tsbuildinfo
 .vite/
 

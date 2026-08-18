@@ -47,7 +47,10 @@ function createWindow() {
 
 // prod：本地静态服务 dist + /api|/healthz 代理到 spec-server(8080)
 function startProdServer(win) {
-  const dist = path.join(__dirname, '..', 'dist')
+  // 源码运行加载 ../web/dist（web 渲染器构建产物）；打包后 dist 已由 build 脚本拷贝到本地
+  const dist = app.isPackaged
+    ? path.join(__dirname, 'dist')
+    : path.join(__dirname, '..', 'web', 'dist')
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'application/javascript',
