@@ -203,15 +203,16 @@ export async function fetchProjects(): Promise<ProjectInfo[]> {
   return json.data.projects;
 }
 
-// ─── M3 资源管理器（/api/tree，VS Code 式左栏）───
+// ─── M3 资源管理器（/api/tree，VS Code 式左栏：项目全文件目录树）───
 
-export interface TreeFile {
+export interface TreeNode {
   name: string;
   path: string;
   dir: boolean;
+  children?: TreeNode[];
 }
 
-export async function fetchTree(): Promise<{ project: string; dir: string; files: TreeFile[] }> {
+export async function fetchTree(): Promise<{ project: string; dir: string; root: TreeNode[] }> {
   const resp = await fetch(`${API_BASE}/tree${archQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();

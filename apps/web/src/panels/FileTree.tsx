@@ -1,65 +1,57 @@
-// 资源管理器文件树（设计稿 §9）——嵌套树 + active 态 + 语义图标
-// 显示 .speccode/.architecture/ 规约目录（/api/tree），点击文件打开（编辑器加载）
+// 资源管理器文件树（设计稿 §9）——VS Code 式项目全文件目录树（递归渲染）
+// /api/tree 返回项目根树，目录可展开/折叠，点击文件打开（编辑器加载）
 
 import { useCallback, useEffect, useState } from 'react'
-import { fetchTree, TreeFile } from '../api'
+import { fetchTree, TreeNode } from '../api'
 
-function TreeDir({
-  label,
-  open,
-  onToggle,
-}: {
-  label: string
-  open: boolean
-  onToggle: () => void
-}) {
-  return (
-    <div
-      className="flex items-center gap-1 h-[22px] px-2 rounded hover:bg-sc-hover cursor-pointer text-sc-text"
-      onClick={onToggle}
-    >
-      <span className="text-[10px] text-sc-muted w-3">{open ? '⌄' : '›'}</span>
-      <span className="text-[12px] text-sc-secondary">▸ {label}</span>
-    </div>
-  )
-}
-
-function TreeFileItem({
-  name,
-  active,
-  dir,
+function TreeItem({
+  node,
+  depth,
   onOpen,
 }: {
-  name: string
-  active?: boolean
-  dir?: boolean
-  onOpen: () => void
+  node: TreeNode
+  depth: number
+  onOpen: (n: TreeNode) => void
 }) {
+  const [open, setOpen] = useState(depth < 2)
+  const active = node.name === 'architecture.yaml'
+
   return (
-    <div
-      className={`flex items-center gap-1 h-[22px] px-2 rounded cursor-pointer ${
-        active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
-      }`}
-      onClick={onOpen}
-      title={name}
-    >
-      <span className="w-3" />
-      <span className={active ? 'text-sc-info' : 'text-sc-muted'}>{dir ? '▸' : '·'}</span>
-      <span className="text-[12px] truncate">{name}</span>
+    <div>
+      <div
+        onClick={() => (node.dir ? setOpen(!open) : onOpen(node))}
+        className={`flex items-center gap-1 h-[22px] pr-2 rounded cursor-pointer ${
+          active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
+        }`}
+        style={{ paddingLeft: 8 + depth * 16 }}
+        title={node.path}
+      >
+        <span className="w-3 text-[10px] text-sc-muted flex-shrink-0">
+          {node.dir ? (open ? '⌄' : '›') : ''}
+        </span>
+        <span className={`text-[11px] flex-shrink-0 ${active ? 'text-sc-info' : 'text-sc-muted'}`}>
+          {node.dir ? '▸' : '·'}
+        </span>
+        <span className="text-[12px] truncate">{node.name}</span>
+      </div>
+      {node.dir && open && node.children?.map((c) => (
+        <TreeItem key={c.path} node={c} depth={depth + 1} onOpen={onOpen} />
+      ))}
     </div>
   )
 }
 
 export function FileTree() {
   const [project, setProject] = useState('')
-  const [files, setFiles] = useState<TreeFile[]>([])
-  const [open, setOpen] = useState(true)
+  const [dir, setDir] = useState('')
+  const [root, setRoot] = useState<TreeNode[]>([])
 
   const loadTree = useCallback(async () => {
     try {
       const t = await fetchTree()
       setProject(t.project)
-      setFiles(t.files)
+      setDir(t.dir)
+      setRoot(t.root)
     } catch {
       // offline
     }
@@ -76,36 +68,21 @@ export function FileTree() {
     }
   }, [loadTree])
 
-  const openFile = (f: TreeFile) => {
-    if (f.dir) return
-    window.dispatchEvent(new CustomEvent('open-file', { detail: { name: f.name, path: f.path } }))
+  const openFile = (n: TreeNode) => {
+    if (n.dir) return
+    window.dispatchEvent(new CustomEvent('open-file', { detail: { name: n.name, path: n.path } }))
   }
-
-  const regular = files.filter((f) => !f.dir)
-  const dirs = files.filter((f) => f.dir)
 
   return (
     <div className="flex-1 overflow-auto py-1">
-      <div className="text-[11px] text-sc-muted px-2 pb-1">{project || '…'}</div>
-      <TreeDir label=".speccode" open={open} onToggle={() => setOpen(!open)} />
-      {open && (
-        <div className="pl-3">
-          <TreeDir label=".architecture" open={open} onToggle={() => setOpen(!open)} />
-          <div className="pl-3">
-            {regular.map((f) => (
-              <TreeFileItem
-                key={f.path}
-                name={f.name}
-                active={f.name === 'architecture.yaml'}
-                onOpen={() => openFile(f)}
-              />
-            ))}
-            {dirs.map((d) => (
-              <TreeFileItem key={d.path} name={d.name} dir onOpen={() => openFile(d)} />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 项目 Header（§8） */}
+      <div className="px-2 pt-1 pb-1.5">
+        <div className="text-[12px] font-semibold text-sc-text">{project || '…'}</div>
+        <div className="text-[11px] text-sc-muted truncate">{dir}</div>
+      </div>
+      {root.map((n) => (
+        <TreeItem key={n.path} node={n} depth={0} onOpen={openFile} />
+      ))}
     </div>
   )
 }
