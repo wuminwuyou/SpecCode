@@ -1,42 +1,31 @@
-// 资源管理器文件树（设计稿 §9）——VS Code 式项目全文件目录树（递归渲染）
-// /api/tree 返回项目根树，目录可展开/折叠，点击文件打开（编辑器加载）
+// 资源管理器文件树（react-arborist，VS Code 式——虚拟化/缩进/展开/点击打开）
+// /api/tree 返回项目根树，react-arborist Tree 渲染（虚拟滚动，大项目不卡）
 
 import { useCallback, useEffect, useState } from 'react'
+import { Tree, NodeRendererProps } from 'react-arborist'
 import { fetchTree, TreeNode } from '../api'
 
-function TreeItem({
-  node,
-  depth,
-  onOpen,
-}: {
-  node: TreeNode
-  depth: number
-  onOpen: (n: TreeNode) => void
-}) {
-  const [open, setOpen] = useState(depth < 2)
-  const active = node.name === 'architecture.yaml'
-
+function FileNode({ node, style }: NodeRendererProps<TreeNode>) {
+  const active = node.data.name === 'architecture.yaml'
   return (
-    <div>
-      <div
-        onClick={() => (node.dir ? setOpen(!open) : onOpen(node))}
-        className={`flex items-center gap-1 h-[22px] pr-2 rounded cursor-pointer ${
-          active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
-        }`}
-        style={{ paddingLeft: 8 + depth * 16 }}
-        title={node.path}
-      >
-        <span className="w-3 text-[10px] text-sc-muted flex-shrink-0">
-          {node.dir ? (open ? '⌄' : '›') : ''}
-        </span>
-        <span className={`text-[11px] flex-shrink-0 ${active ? 'text-sc-info' : 'text-sc-muted'}`}>
-          {node.dir ? '▸' : '·'}
-        </span>
-        <span className="text-[12px] truncate">{node.name}</span>
-      </div>
-      {node.dir && open && node.children?.map((c) => (
-        <TreeItem key={c.path} node={c} depth={depth + 1} onOpen={onOpen} />
-      ))}
+    <div
+      style={{ ...style }}
+      className={`flex items-center gap-1 rounded cursor-pointer ${
+        active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
+      }`}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (node.isLeaf) node.activate()
+        else node.toggle()
+      }}
+    >
+      <span className="w-4 text-[10px] text-sc-muted flex-shrink-0">
+        {node.isLeaf ? '' : node.isOpen ? '⌄' : '›'}
+      </span>
+      <span className={`text-[11px] flex-shrink-0 ${active ? 'text-sc-info' : 'text-sc-muted'}`}>
+        {node.isLeaf ? '·' : '▸'}
+      </span>
+      <span className="text-[12px] truncate">{node.data.name}</span>
     </div>
   )
 }
@@ -68,9 +57,12 @@ export function FileTree() {
     }
   }, [loadTree])
 
-  const openFile = (n: TreeNode) => {
-    if (n.dir) return
-    window.dispatchEvent(new CustomEvent('open-file', { detail: { name: n.name, path: n.path } }))
+  const onActivate = (node: { data: TreeNode }) => {
+    if (!node.data.dir) {
+      window.dispatchEvent(
+        new CustomEvent('open-file', { detail: { name: node.data.name, path: node.data.path } }),
+      )
+    }
   }
 
   return (
@@ -80,9 +72,22 @@ export function FileTree() {
         <div className="text-[12px] font-semibold text-sc-text">{project || '…'}</div>
         <div className="text-[11px] text-sc-muted truncate">{dir}</div>
       </div>
-      {root.map((n) => (
-        <TreeItem key={n.path} node={n} depth={0} onOpen={openFile} />
-      ))}
+      {root.length > 0 && (
+        <Tree
+          data={root}
+          openByDefault={true}
+          rowHeight={22}
+          indent={16}
+          onActivate={onActivate}
+          childrenAccessor={(n) => n.children ?? null}
+          idAccessor={(n) => n.path}
+          disableDrag
+          disableEdit
+          className="text-[12px]"
+        >
+          {FileNode}
+        </Tree>
+      )}
     </div>
   )
 }
