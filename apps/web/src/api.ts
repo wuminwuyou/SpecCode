@@ -202,3 +202,19 @@ export async function fetchProjects(): Promise<ProjectInfo[]> {
   if (!json.success) throw new Error(json.error || 'Unknown error');
   return json.data.projects;
 }
+
+// ─── M3 资源管理器（/api/tree，VS Code 式左栏）───
+
+export interface TreeFile {
+  name: string;
+  path: string;
+  dir: boolean;
+}
+
+export async function fetchTree(): Promise<{ project: string; dir: string; files: TreeFile[] }> {
+  const resp = await fetch(`${API_BASE}/tree${archQuery()}`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data;
+}

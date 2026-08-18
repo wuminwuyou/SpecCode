@@ -32,8 +32,13 @@ export function Editor() {
   useEffect(() => {
     load()
     const onProjectChanged = () => load()
+    const onOpenFile = () => load() // 资源管理器点击文件 → 加载当前规约（MVP：编辑 architecture.yaml）
     window.addEventListener('project-changed', onProjectChanged)
-    return () => window.removeEventListener('project-changed', onProjectChanged)
+    window.addEventListener('open-file', onOpenFile)
+    return () => {
+      window.removeEventListener('project-changed', onProjectChanged)
+      window.removeEventListener('open-file', onOpenFile)
+    }
   }, [load])
 
   const handleSave = async (force = false) => {

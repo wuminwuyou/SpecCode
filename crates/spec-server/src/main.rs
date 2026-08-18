@@ -28,6 +28,7 @@ async fn main() {
         .route("/api/exemptions", axum::routing::get(api::exemptions::get_exemptions))
         .route("/api/exemptions", axum::routing::put(api::exemptions::save_exemptions))
         .route("/api/projects", axum::routing::get(api::projects::projects))
+        .route("/api/tree", axum::routing::get(api::tree::tree))
         .route("/api/check", axum::routing::post(api::check::check))
         .route("/api/baseline", axum::routing::post(api::baseline::create_baseline))
         .route("/api/rebase", axum::routing::post(api::baseline::rebase))

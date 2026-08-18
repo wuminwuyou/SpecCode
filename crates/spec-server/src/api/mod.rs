@@ -10,6 +10,7 @@ pub mod layout;
 pub mod baseline;
 pub mod exemptions;
 pub mod projects;
+pub mod tree;
 
 /// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-server）
 pub fn root() -> PathBuf {
