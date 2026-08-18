@@ -1,11 +1,11 @@
 // 中央工作区（设计稿 §11-§21）——EditorTabs + 画布/编辑器 + BottomPanel（违规表/规约校验）
 // 顶部 Tab（§12）：画布 / architecture.yaml；底部 Bottom Panel（§19）：问题 / 规约校验
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Canvas } from '../canvas/Canvas'
-import { Editor } from '../editor/Editor'
+import { Editor, OpenedFile } from '../editor/Editor'
 import { RulesPanel } from './RulesPanel'
-import { fetchCheck, CheckResult } from '../api'
+import { fetchCheck, CheckResult, fetchTree } from '../api'
 
 function EditorTab({
   active,
@@ -74,6 +74,20 @@ function ProblemTable({ check }: { check: CheckResult | null }) {
 function BottomPanel() {
   const [tab, setTab] = useState<'problems' | 'editor' | 'rules'>('problems')
   const [check, setCheck] = useState<CheckResult | null>(null)
+  // 当前打开的编辑器文件（默认 = 当前项目 architecture.yaml；文件树点击 → 切换）
+  const [opened, setOpened] = useState<OpenedFile | null>(null)
+
+  const openDefault = useCallback(async () => {
+    try {
+      const t = await fetchTree()
+      setOpened({
+        path: t.arch_path,
+        name: t.arch_path.split(/[\\/]/).pop() || 'architecture.yaml',
+      })
+    } catch {
+      // offline
+    }
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -85,13 +99,28 @@ function BottomPanel() {
     }
     load()
     const onChanged = () => load()
+    const onOpenFile = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { name: string; path: string }
+      setOpened({ path: detail.path, name: detail.name })
+      setTab('editor') // 点击文件 → 切到编辑器 tab
+    }
     window.addEventListener('project-changed', onChanged)
     window.addEventListener('spec-saved', onChanged)
+    window.addEventListener('open-file', onOpenFile)
     return () => {
       window.removeEventListener('project-changed', onChanged)
       window.removeEventListener('spec-saved', onChanged)
+      window.removeEventListener('open-file', onOpenFile)
     }
   }, [])
+
+  // 项目切换 → 重新打开默认规约（当前项目 architecture.yaml）
+  useEffect(() => {
+    openDefault()
+    const onProjectChanged = () => openDefault()
+    window.addEventListener('project-changed', onProjectChanged)
+    return () => window.removeEventListener('project-changed', onProjectChanged)
+  }, [openDefault])
 
   return (
     <div className="h-[280px] border-t border-sc-border flex flex-col flex-shrink-0">
@@ -113,7 +142,18 @@ function BottomPanel() {
             tab === 'editor' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
           }`}
         >
-          architecture.yaml ×
+          {opened?.name ?? '编辑器'}
+          {opened && (
+            <span
+              className="text-sc-muted hover:text-sc-text"
+              onClick={(e) => {
+                e.stopPropagation()
+                setTab('problems')
+              }}
+            >
+              ×
+            </span>
+          )}
         </button>
         <button
           onClick={() => setTab('rules')}
@@ -126,7 +166,7 @@ function BottomPanel() {
       </div>
       <div className="flex-1 overflow-auto">
         {tab === 'problems' && <ProblemTable check={check} />}
-        {tab === 'editor' && <Editor />}
+        {tab === 'editor' && <Editor file={opened} />}
         {tab === 'rules' && <RulesPanel />}
       </div>
     </div>

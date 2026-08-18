@@ -7,7 +7,7 @@ use axum::{extract::Query, Json};
 use serde_json::{json, Value};
 
 use crate::api;
-use crate::api::spec::SpecParams;
+use crate::api::SpecParams;
 
 // 排除的目录（避免项目树爆炸）
 const SKIP: &[&str] = &[
@@ -80,6 +80,11 @@ pub async fn tree(Query(q): Query<SpecParams>) -> Json<Value> {
     scan_dir(&project_dir, &mut root, 0, 4);
     Json(json!({
         "success": true,
-        "data": { "project": project, "dir": project_dir.display().to_string(), "root": root }
+        "data": {
+            "project": project,
+            "dir": project_dir.display().to_string(),
+            "arch_path": arch_path.display().to_string(),
+            "root": root
+        }
     }))
 }

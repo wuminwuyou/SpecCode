@@ -11,7 +11,7 @@ use spec_domain::arch::load_arch_with_exemptions;
 use spec_domain::ir::Exemption;
 
 use crate::api;
-use crate::api::spec::SpecParams;
+use crate::api::SpecParams;
 
 /// GET /api/exemptions → { exemptions: [...] }
 pub async fn get_exemptions(Query(p): Query<SpecParams>) -> Json<serde_json::Value> {

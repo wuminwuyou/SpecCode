@@ -3,7 +3,7 @@
 // /api/tree 返回项目根树
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Tree, TreeApi, NodeApi, NodeRendererProps } from 'react-arborist'
+import { Tree, NodeRendererProps } from 'react-arborist'
 import { fetchTree, TreeNode } from '../api'
 
 // ─── 内联 SVG 图标（Lucide，线性 1.5，设计稿 §32）───
@@ -130,23 +130,6 @@ export function FileTree() {
   // Tree 容器实测尺寸（react-arborist 需显式宽高才填满 flex 容器）
   const containerRef = useRef<HTMLDivElement>(null)
   const [dims, setDims] = useState({ width: 0, height: 0 })
-  const treeRef = useRef<TreeApi<TreeNode>>(null)
-
-  // Tree 挂载后展开前 2 层（VS Code 式初始，其余折叠避免树内容超高填满）
-  useEffect(() => {
-    const api = treeRef.current
-    if (!api || !dims.height) return
-    const openDepth = (nodes: NodeApi<TreeNode>[] | null, depth: number) => {
-      if (!nodes || depth >= 2) return
-      for (const n of nodes) {
-        if (n.isInternal) {
-          n.open()
-          openDepth(n.children, depth + 1)
-        }
-      }
-    }
-    openDepth(api.root.children, 0)
-  }, [dims.height, root])
 
   useEffect(() => {
     const el = containerRef.current
@@ -199,7 +182,6 @@ export function FileTree() {
       <div ref={containerRef} className="flex-1 min-h-0" style={{ position: 'relative' }}>
         {dims.height > 0 && root.length > 0 && (
           <Tree
-            ref={treeRef}
             data={root}
             openByDefault={false}
             rowHeight={22}

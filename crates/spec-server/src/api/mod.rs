@@ -2,15 +2,25 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
+
 pub mod reverse;
 pub mod check;
 pub mod guard;
-pub mod spec;
+pub mod arch;
+pub mod file;
 pub mod layout;
 pub mod baseline;
 pub mod exemptions;
 pub mod projects;
 pub mod tree;
+
+/// 公共查询参数：arch_path（项目切换，M3 D 决策）——缺省用默认项目
+#[derive(Deserialize)]
+pub struct SpecParams {
+    #[serde(default)]
+    pub arch_path: Option<String>,
+}
 
 /// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-server）
 pub fn root() -> PathBuf {

@@ -1,63 +1,105 @@
-// Monaco YAML 规约编辑器（M3 双编辑：加载/编辑/保存 + hash 冲突）
-// 保存成功 → dispatch 'spec-saved'（画布/规则面板刷新）；项目切换 → 重新加载
+// 通用文件编辑器（Monaco）——文件树点击任意文件 → 中间栏打开编辑
+// 语言按扩展名映射（IDE 式语法高亮，非"简单打开文本"）；保存（Ctrl+S / 按钮）→ /api/file PUT
+// base_hash 冲突检测；is_arch（architecture.yaml）保存成功 → dispatch 'spec-saved'（画布/规则刷新）
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MonacoEditor from '@monaco-editor/react'
-import { fetchSpec, saveSpec } from '../api'
+import { fetchFile, saveFile } from '../api'
 
-export function Editor() {
-  const [yaml, setYaml] = useState('')
+export interface OpenedFile {
+  path: string
+  name: string
+}
+
+// 扩展名 → Monaco language（覆盖文件树常见类型；未命中 → plaintext）
+const LANG: Record<string, string> = {
+  ts: 'typescript',
+  tsx: 'typescript',
+  js: 'javascript',
+  jsx: 'javascript',
+  rs: 'rust',
+  java: 'java',
+  py: 'python',
+  go: 'go',
+  cs: 'csharp',
+  yaml: 'yaml',
+  yml: 'yaml',
+  json: 'json',
+  toml: 'ini',
+  md: 'markdown',
+  css: 'css',
+  html: 'html',
+  sh: 'shell',
+  ps1: 'powershell',
+}
+
+function langOf(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  return LANG[ext] ?? 'plaintext'
+}
+
+export function Editor({ file }: { file: OpenedFile | null }) {
+  const [content, setContent] = useState('')
   const [hash, setHash] = useState('')
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [status, setStatus] = useState('加载中…')
   const loading = useRef(false)
+  const loadedContent = useRef('')
+  const saveRef = useRef<(force?: boolean) => void>(() => {})
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (f: OpenedFile) => {
     loading.current = true
     try {
-      const spec = await fetchSpec()
-      setYaml(spec.yaml)
-      setHash(spec.hash)
+      const d = await fetchFile(f.path)
+      loadedContent.current = d.content
+      setContent(d.content)
+      setHash(d.hash)
       setDirty(false)
       setConflict(false)
       setStatus('已加载')
     } catch {
-      setStatus('离线')
+      setStatus('读取失败')
     } finally {
       loading.current = false
     }
   }, [])
 
   useEffect(() => {
-    load()
-    const onProjectChanged = () => load()
-    const onOpenFile = () => load() // 资源管理器点击文件 → 加载当前规约（MVP：编辑 architecture.yaml）
-    window.addEventListener('project-changed', onProjectChanged)
-    window.addEventListener('open-file', onOpenFile)
-    return () => {
-      window.removeEventListener('project-changed', onProjectChanged)
-      window.removeEventListener('open-file', onOpenFile)
-    }
-  }, [load])
+    if (file) load(file)
+  }, [file, load])
 
-  const handleSave = async (force = false) => {
-    try {
-      const res = await saveSpec(yaml, force ? undefined : hash)
-      setHash(res.hash)
-      setDirty(false)
-      setConflict(false)
-      setStatus('已保存 ✓')
-      window.dispatchEvent(new Event('spec-saved'))
-    } catch (e: unknown) {
-      const err = e as { conflict?: boolean; message?: string }
-      if (err?.conflict) {
-        setConflict(true)
-        setStatus('冲突：规约已被其他修改')
-      } else {
-        setStatus(`保存失败: ${err?.message ?? ''}`)
+  const handleSave = useCallback(
+    async (force = false) => {
+      if (!file) return
+      try {
+        const res = await saveFile(content, force ? undefined : hash, file.path)
+        setHash(res.hash)
+        loadedContent.current = content
+        setDirty(false)
+        setConflict(false)
+        setStatus('已保存 ✓')
+        if (res.is_arch) window.dispatchEvent(new Event('spec-saved'))
+      } catch (e: unknown) {
+        const err = e as { conflict?: boolean; message?: string }
+        if (err?.conflict) {
+          setConflict(true)
+          setStatus('冲突：文件已被其他修改')
+        } else {
+          setStatus(`保存失败: ${err?.message ?? ''}`)
+        }
       }
-    }
+    },
+    [file, content, hash],
+  )
+  saveRef.current = handleSave
+
+  if (!file) {
+    return (
+      <div className="h-full flex items-center justify-center text-sc-muted text-xs">
+        从左侧文件树选择文件打开
+      </div>
+    )
   }
 
   return (
@@ -69,39 +111,48 @@ export function Editor() {
           display: 'flex',
           gap: 8,
           alignItems: 'center',
+          flexShrink: 0,
         }}
       >
-        <span style={{ color: '#888', fontSize: 12 }}>architecture.yaml</span>
+        <span style={{ color: '#888', fontSize: 12 }}>{file.name}</span>
         {dirty && (
-          <button onClick={() => handleSave(false)} style={{ padding: '2px 8px' }}>
+          <button
+            onClick={() => handleSave(false)}
+            style={{ padding: '2px 8px', cursor: 'pointer' }}
+          >
             保存 (Ctrl+S)
           </button>
         )}
         {conflict && (
           <span style={{ color: '#f59e0b', fontSize: 12 }}>
-            冲突：规约已被其他修改
-            <button onClick={() => handleSave(true)} style={{ marginLeft: 8 }}>
+            冲突：文件已被其他修改
+            <button onClick={() => handleSave(true)} style={{ marginLeft: 8, cursor: 'pointer' }}>
               覆盖
             </button>
-            <button onClick={load} style={{ marginLeft: 4 }}>
+            <button onClick={() => file && load(file)} style={{ marginLeft: 4, cursor: 'pointer' }}>
               重新加载
             </button>
           </span>
         )}
         <span style={{ color: '#888', fontSize: 12, marginLeft: 'auto' }}>{status}</span>
       </div>
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minHeight: 0 }}>
         <MonacoEditor
           height="100%"
-          language="yaml"
+          language={langOf(file.name)}
           theme="vs-dark"
-          value={yaml}
+          value={content}
           onChange={(v) => {
-            setYaml(v ?? '')
-            if (!loading.current) {
+            setContent(v ?? '')
+            if (!loading.current && (v ?? '') !== loadedContent.current) {
               setDirty(true)
               setConflict(false)
             }
+          }}
+          onMount={(editor, monaco) => {
+            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () =>
+              saveRef.current(false),
+            )
           }}
           options={{ minimap: { enabled: false }, wordWrap: 'on' }}
         />

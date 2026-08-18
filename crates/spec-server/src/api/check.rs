@@ -13,7 +13,7 @@ use spec_domain::ir::{RuleScope, RuleType};
 use spec_domain::rule_engine::{RuleEngine, Violation, ViolationLevel};
 
 use crate::api;
-use crate::api::spec::SpecParams;
+use crate::api::SpecParams;
 
 /// 读取 architecture.yaml（合并豁免）→ 规则引擎校验 → (违规, 告警, 架构类型, 豁免候选)
 pub(crate) fn load_and_validate(

@@ -1,81 +1,16 @@
-//! 规约管理 API（M3）— GET/PUT /api/spec + POST /api/spec/edit
+//! 架构规约结构化编辑 API — POST /api/arch/edit
 //!
-//! - GET /api/spec：读 architecture.yaml + hash（供 Monaco 编辑 + 冲突检测）
-//! - PUT /api/spec：写回（base_hash ≠ 当前 → conflict 冲突）
-//! - POST /api/spec/edit：结构化编辑（rename/delete/move 组件/模块，画布操作 → 服务端改规约）
+//! 画布编辑（B2-1：rename/delete/move 组件/模块）→ 服务端改 architecture.yaml，
+//! 前端只发结构化操作（避免前端 YAML 结构解析）。取代原 /api/spec/edit。
 
-use axum::{extract::Query, Json};
+use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::api;
 
 #[derive(Deserialize)]
-pub struct SpecParams {
-    #[serde(default)]
-    pub arch_path: Option<String>,
-}
-
-fn hash_of(s: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    s.hash(&mut h);
-    format!("{:x}", h.finish())
-}
-
-/// GET /api/spec → { yaml, hash }
-pub async fn get_spec(Query(p): Query<SpecParams>) -> Json<serde_json::Value> {
-    let arch_path = api::resolve_arch_path(p.arch_path);
-    match std::fs::read_to_string(&arch_path) {
-        Ok(yaml) => Json(json!({
-            "success": true,
-            "data": { "yaml": yaml, "hash": hash_of(&yaml), "path": arch_path.display().to_string() }
-        })),
-        Err(e) => Json(json!({ "success": false, "error": format!("读取 {} 失败: {}", arch_path.display(), e) })),
-    }
-}
-
-#[derive(Deserialize)]
-pub struct SaveSpecRequest {
-    pub yaml: String,
-    #[serde(default)]
-    pub base_hash: Option<String>,
-}
-
-/// PUT /api/spec → 写回规约 + 返回新 hash；base_hash 冲突 → conflict（前端弹覆盖/重新加载）
-pub async fn save_spec(
-    Query(p): Query<SpecParams>,
-    Json(req): Json<SaveSpecRequest>,
-) -> Json<serde_json::Value> {
-    let arch_path = api::resolve_arch_path(p.arch_path);
-    if let Some(base) = &req.base_hash {
-        if let Ok(cur) = std::fs::read_to_string(&arch_path) {
-            if hash_of(&cur) != *base {
-                return Json(json!({
-                    "success": false,
-                    "conflict": true,
-                    "current_hash": hash_of(&cur),
-                    "error": "规约已被修改（hash 不匹配）——覆盖或重新加载"
-                }));
-            }
-        }
-    }
-    if let Some(parent) = arch_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    match std::fs::write(&arch_path, &req.yaml) {
-        Ok(_) => Json(json!({
-            "success": true,
-            "data": { "hash": hash_of(&req.yaml), "path": arch_path.display().to_string() }
-        })),
-        Err(e) => Json(json!({ "success": false, "error": format!("保存失败: {}", e) })),
-    }
-}
-
-// ---------- 画布结构化编辑（B2：rename / delete / move 组件/模块） ----------
-
-#[derive(Deserialize)]
-pub struct EditSpecRequest {
+pub struct EditArchRequest {
     #[serde(default)]
     pub arch_path: Option<String>,
     #[serde(default)]
@@ -101,9 +36,9 @@ pub struct MoveOp {
     pub target_module: String,
 }
 
-/// POST /api/spec/edit → 服务端结构化编辑 architecture.yaml，返回新 yaml
-pub async fn edit_spec(Json(req): Json<EditSpecRequest>) -> Json<serde_json::Value> {
-    let arch_path = api::resolve_arch_path(req.arch_path);
+/// POST /api/arch/edit → 服务端结构化编辑 architecture.yaml，返回新 yaml
+pub async fn edit_arch(Json(req): Json<EditArchRequest>) -> Json<serde_json::Value> {
+    let arch_path = api::resolve_arch_path(req.arch_path.clone());
     let yaml = match std::fs::read_to_string(&arch_path) {
         Ok(y) => y,
         Err(e) => return Json(json!({ "success": false, "error": format!("读取失败: {}", e) })),

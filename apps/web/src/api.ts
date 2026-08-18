@@ -101,37 +101,52 @@ export async function rebaseBaseline(): Promise<{ known_count: number; commit: s
   return json.data;
 }
 
-// ─── M3 规约编辑（/api/spec、/api/spec/edit）───
+// ─── M3 任意文件编辑（/api/file，取代 /api/spec 的规约专用读写）───
 
-export interface SpecData {
-  yaml: string;
+export interface FileData {
+  content: string;
   hash: string;
+  path: string;
+  name: string;
+  is_arch: boolean;
 }
 
-/** 读规约（Monaco 编辑输入） */
-export async function fetchSpec(): Promise<SpecData> {
-  const resp = await fetch(`${API_BASE}/spec${archQuery()}`);
+const fileQuery = (path?: string) => {
+  const params = new URLSearchParams();
+  if (currentArchPath) params.set('arch_path', currentArchPath);
+  if (path) params.set('path', path);
+  const s = params.toString();
+  return s ? `?${s}` : '';
+};
+
+/** 读任意文件（path 缺省 → 当前项目 architecture.yaml） */
+export async function fetchFile(path?: string): Promise<FileData> {
+  const resp = await fetch(`${API_BASE}/file${fileQuery(path)}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
   return json.data;
 }
 
-export interface SaveSpecError extends Error {
+export interface SaveFileError extends Error {
   conflict?: boolean;
   current_hash?: string;
 }
 
-/** 保存规约（base_hash 冲突 → 抛 conflict 错误，前端弹覆盖/重新加载） */
-export async function saveSpec(yaml: string, baseHash?: string): Promise<{ hash: string }> {
-  const resp = await fetch(`${API_BASE}/spec${archQuery()}`, {
+/** 保存任意文件（base_hash 冲突 → 抛 conflict 错误，前端弹覆盖/重新加载） */
+export async function saveFile(
+  content: string,
+  baseHash?: string,
+  path?: string,
+): Promise<{ hash: string; is_arch: boolean }> {
+  const resp = await fetch(`${API_BASE}/file${fileQuery(path)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ yaml, base_hash: baseHash ?? null }),
+    body: JSON.stringify({ content, base_hash: baseHash ?? null }),
   });
   const json = await resp.json();
   if (!json.success) {
-    const err: SaveSpecError = new Error(json.error || '保存失败');
+    const err: SaveFileError = new Error(json.error || '保存失败');
     if (json.conflict) {
       err.conflict = true;
       err.current_hash = json.current_hash;
@@ -147,9 +162,9 @@ export interface EditSpecOp {
   move?: { id: string; target_module: string };
 }
 
-/** 画布结构化编辑（重命名/删除/归属移动） */
+/** 画布结构化编辑（重命名/删除/归属移动，POST /api/arch/edit） */
 export async function editSpec(op: EditSpecOp): Promise<{ yaml: string }> {
-  const resp = await fetch(`${API_BASE}/spec/edit`, {
+  const resp = await fetch(`${API_BASE}/arch/edit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(op),
@@ -212,7 +227,12 @@ export interface TreeNode {
   children?: TreeNode[];
 }
 
-export async function fetchTree(): Promise<{ project: string; dir: string; root: TreeNode[] }> {
+export async function fetchTree(): Promise<{
+  project: string;
+  dir: string;
+  arch_path: string;
+  root: TreeNode[];
+}> {
   const resp = await fetch(`${API_BASE}/tree${archQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
