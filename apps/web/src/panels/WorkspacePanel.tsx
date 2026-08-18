@@ -72,7 +72,7 @@ function ProblemTable({ check }: { check: CheckResult | null }) {
 }
 
 function BottomPanel() {
-  const [tab, setTab] = useState<'problems' | 'rules'>('problems')
+  const [tab, setTab] = useState<'problems' | 'editor' | 'rules'>('problems')
   const [check, setCheck] = useState<CheckResult | null>(null)
 
   useEffect(() => {
@@ -108,6 +108,14 @@ function BottomPanel() {
           </span>
         </button>
         <button
+          onClick={() => setTab('editor')}
+          className={`h-full px-3 text-xs flex items-center gap-1.5 ${
+            tab === 'editor' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
+          }`}
+        >
+          architecture.yaml ×
+        </button>
+        <button
           onClick={() => setTab('rules')}
           className={`h-full px-3 text-xs ${
             tab === 'rules' ? 'text-sc-text' : 'text-sc-secondary hover:text-sc-text'
@@ -117,31 +125,28 @@ function BottomPanel() {
         </button>
       </div>
       <div className="flex-1 overflow-auto">
-        {tab === 'problems' ? <ProblemTable check={check} /> : <RulesPanel />}
+        {tab === 'problems' && <ProblemTable check={check} />}
+        {tab === 'editor' && <Editor />}
+        {tab === 'rules' && <RulesPanel />}
       </div>
     </div>
   )
 }
 
 export function WorkspacePanel() {
-  const [view, setView] = useState<'canvas' | 'editor'>('canvas')
-
   return (
     <div className="flex-1 flex flex-col min-w-0">
-      {/* EditorTabs（§12，42px） */}
+      {/* 顶部：画布（架构可视化，§13 Visual 模式）——代码编辑移底部 BottomPanel */}
       <div className="h-[42px] flex items-stretch bg-sc-elevated border-b border-sc-border flex-shrink-0">
-        <EditorTab active={view === 'canvas'} onClick={() => setView('canvas')}>
+        <EditorTab active onClick={() => {}}>
           画布
         </EditorTab>
-        <EditorTab active={view === 'editor'} onClick={() => setView('editor')}>
-          architecture.yaml ×
-        </EditorTab>
       </div>
-      {/* 内容区 */}
+      {/* 内容区：架构画布 */}
       <div className="flex-1 min-h-0">
-        {view === 'canvas' ? <Canvas /> : <Editor />}
+        <Canvas />
       </div>
-      {/* BottomPanel（§19，280px） */}
+      {/* BottomPanel（§19，280px：问题 / architecture.yaml / 规约校验） */}
       <BottomPanel />
     </div>
   )
