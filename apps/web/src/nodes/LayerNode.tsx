@@ -20,10 +20,11 @@ const LayerNode = memo(({ data, selected }: NodeProps) => {
       style={{
         minWidth: Math.max(width, theme.layerGroup.minWidth),
         height: displayHeight,
-        backgroundColor: color,
-        border: `${theme.layerGroup.borderWidth}px solid ${selected ? '#3b82f6' : theme.layerGroup.borderColor}`,
+        // 设计稿 §15：低饱和语义色用于边框/标题，不全填充纯色
+        backgroundColor: 'rgba(22, 27, 34, 0.6)',
+        border: `1px solid ${selected ? '#3b82f6' : color}`,
         borderRadius: theme.layerGroup.borderRadius,
-        boxShadow: selected ? '0 0 0 2px rgba(59,130,246,0.3)' : undefined,
+        boxShadow: selected ? '0 0 0 1px rgba(59,130,246,0.35)' : undefined,
         overflow: 'hidden',
         transition: 'height 0.3s ease',
       }}
@@ -31,17 +32,19 @@ const LayerNode = memo(({ data, selected }: NodeProps) => {
       <div
         style={{
           height: theme.layerGroup.headerHeight,
-          padding: `0 ${theme.layerGroup.padding}px`,
+          padding: '0 10px',
           display: 'flex',
           alignItems: 'center',
+          gap: 6,
           fontSize: theme.layerGroup.fontSize,
           fontWeight: theme.layerGroup.fontWeight,
-          color: theme.layerGroup.color,
-          borderBottom: collapsed ? 'none' : `1px solid ${theme.layerGroup.borderColor}`,
+          color,
+          borderBottom: collapsed ? 'none' : `1px solid ${color}40`,
           userSelect: 'none',
           whiteSpace: 'nowrap',
         }}
       >
+        <span style={{ fontSize: 10, opacity: 0.7 }}>▣</span>
         {label}
       </div>
       <Handle type="source" position={Position.Right} style={{ opacity: 0 }} />

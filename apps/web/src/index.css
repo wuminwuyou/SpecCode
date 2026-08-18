@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* Design Tokens（SpecCode 前端视觉设计稿 §37）——暗色优先，近黑非纯黑 */
+@theme {
+  --color-sc-bg: #0d1117;
+  --color-sc-panel: #11161d;
+  --color-sc-elevated: #161b22;
+  --color-sc-hover: #1c232d;
+  --color-sc-active: #212936;
+
+  --color-sc-border: #30363d;
+  --color-sc-border-subtle: #21262d;
+
+  --color-sc-text: #e6edf3;
+  --color-sc-secondary: #8b949e;
+  --color-sc-muted: #6e7681;
+  --color-sc-disabled: #484f58;
+
+  --color-sc-primary: #3b82f6;
+  --color-sc-success: #3fb950;
+  --color-sc-warning: #d29922;
+  --color-sc-error: #f85149;
+  --color-sc-info: #58a6ff;
+  --color-sc-purple: #a371f7;
+  --color-sc-cyan: #56d4dd;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--color-sc-bg);
+  color: var(--color-sc-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 细滚动条（IDE 风格） */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #30363d;
+  border-radius: 0;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 语义选中（设计稿 §33） */
+.sc-selected {
+  background: rgba(56, 139, 253, 0.15);
+}

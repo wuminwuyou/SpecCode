@@ -30,7 +30,7 @@ const CardNode = memo(({ data, selected }: NodeProps) => {
         border: `${isStyle.borderWidth}px solid ${isStyle.borderColor}`,
         borderRadius: theme.card.borderRadius,
         boxShadow: isStyle.boxShadow,
-        padding: '12px 14px',
+        padding: '8px 14px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
@@ -53,7 +53,7 @@ const CardNode = memo(({ data, selected }: NodeProps) => {
         <div
           style={{
             fontSize: 11,
-            color: '#94a3b8',
+            color: '#6e7681',
             marginTop: 4,
             lineHeight: 1.3,
             overflow: 'hidden',
@@ -66,8 +66,8 @@ const CardNode = memo(({ data, selected }: NodeProps) => {
           {description}
         </div>
       )}
-      <Handle type="target" position={Position.Top} style={{ width: 8, height: 8, background: '#3b82f6' }} />
-      <Handle type="source" position={Position.Bottom} style={{ width: 8, height: 8, background: '#ef4444' }} />
+      <Handle type="target" position={Position.Top} style={{ width: 8, height: 8, background: '#30363d' }} />
+      <Handle type="source" position={Position.Bottom} style={{ width: 8, height: 8, background: '#30363d' }} />
     </div>
   )
 })

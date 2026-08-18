@@ -1,63 +1,18 @@
-// SpecCode 外壳（浏览器 MVP）
-// M3 布局：VS Code 式——顶部工具栏（项目切换）+ 固定左栏（资源管理器）+ 主区 dock（可拖拽）
-// 左栏（FileTree）固定不参与 dock 拖拽；画布/YAML/Agent/规则 在 dock 可拖拽停靠
+// SpecCode 外壳 — 固定三栏 Developer Workspace（视觉设计稿 §2/§6/§30）
+// TopBar + Explorer(19%) + Workspace(61%) + Agent(20%) + StatusBar
+// 三栏布局：Explorer / Agent 可拖拽调宽，Workspace 自动填充
 
 import { useEffect, useState } from 'react'
-import { Layout, Model, TabNode, IJsonModel } from 'flexlayout-react'
-import 'flexlayout-react/style/dark.css'
-import { Canvas } from './canvas/Canvas'
-import { Editor } from './editor/Editor'
-import { AgentPanel } from './panels/AgentPanel'
-import { RulesPanel } from './panels/RulesPanel'
-import { FileTree } from './panels/FileTree'
 import { fetchProjects, setCurrentArchPath, currentArchPath, ProjectInfo } from './api'
-
-// dock 主区（左栏固定不在 dock）：中画布+YAML ｜ 右 Agent+规则
-const json: IJsonModel = {
-  global: { tabEnableClose: true, tabEnableDrag: true },
-  layout: {
-    type: 'row',
-    children: [
-      {
-        type: 'row',
-        weight: 55,
-        children: [
-          { type: 'tabset', children: [{ type: 'tab', name: '画布', component: 'canvas' }] },
-          { type: 'tabset', children: [{ type: 'tab', name: 'YAML', component: 'editor' }] },
-        ],
-      },
-      {
-        type: 'tabset',
-        weight: 30,
-        children: [
-          { type: 'tab', name: 'Agent 对话', component: 'agent' },
-          { type: 'tab', name: '规则', component: 'rules' },
-        ],
-      },
-    ],
-  },
-}
-
-const model = Model.fromJson(json)
-
-const factory = (node: TabNode) => {
-  switch (node.getComponent()) {
-    case 'canvas':
-      return <Canvas />
-    case 'editor':
-      return <Editor />
-    case 'agent':
-      return <AgentPanel />
-    case 'rules':
-      return <RulesPanel />
-    default:
-      return null
-  }
-}
+import { ExplorerPanel } from './panels/ExplorerPanel'
+import { WorkspacePanel } from './panels/WorkspacePanel'
+import { AgentPanel } from './panels/AgentPanel'
 
 export default function App() {
   const [projects, setProjects] = useState<ProjectInfo[]>([])
   const [active, setActive] = useState<string | undefined>(currentArchPath)
+  const [explorerW, setExplorerW] = useState(270)
+  const [agentW, setAgentW] = useState(295)
 
   useEffect(() => {
     fetchProjects()
@@ -72,46 +27,55 @@ export default function App() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'system-ui' }}>
-      {/* 顶部工具栏：项目选择 + 标题 */}
-      <div
-        style={{
-          height: 36,
-          borderBottom: '1px solid #333',
-          display: 'flex',
-          alignItems: 'center',
-          padding: '0 12px',
-          gap: 8,
-          background: '#1e1e1e',
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontWeight: 700, fontSize: 14 }}>SpecCode</span>
-        <select
-          value={active ?? ''}
-          onChange={(e) => {
-            const p = projects.find((x) => x.arch_path === e.target.value)
-            if (p) switchProject(p)
-          }}
-          style={{ marginLeft: 12, fontSize: 13, padding: '2px 6px' }}
-        >
-          {!active && <option value="">选择项目…</option>}
-          {projects.map((p) => (
-            <option key={p.arch_path} value={p.arch_path}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <span style={{ color: '#888', fontSize: 12, marginLeft: 'auto' }}>规约驱动开发 (SDD)</span>
+    <div className="flex flex-col h-full bg-sc-bg text-sc-text">
+      {/* TopBar（§6，44px） */}
+      <header className="h-11 flex items-center gap-2 px-4 bg-sc-panel border-b border-sc-border flex-shrink-0">
+        <span className="font-semibold text-sm">SpecCode</span>
+        <div className="flex-1 flex justify-center">
+          <select
+            value={active ?? ''}
+            onChange={(e) => {
+              const p = projects.find((x) => x.arch_path === e.target.value)
+              if (p) switchProject(p)
+            }}
+            className="bg-sc-elevated border border-sc-border text-sc-text text-xs rounded-[4px] px-2 py-1 focus:border-sc-primary outline-none"
+          >
+            {!active && <option value="">选择项目…</option>}
+            {projects.map((p) => (
+              <option key={p.arch_path} value={p.arch_path}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button className="w-7 h-7 flex items-center justify-center rounded text-sc-secondary hover:bg-sc-hover">
+          +
+        </button>
+        <button className="h-7 px-2 rounded text-xs text-sc-secondary border border-sc-border hover:bg-sc-hover">
+          Layout
+        </button>
+        <button className="w-7 h-7 flex items-center justify-center rounded text-sc-secondary hover:bg-sc-hover">
+          ···
+        </button>
+      </header>
+
+      {/* 三栏（§2：19% / 61% / 20%） */}
+      <div className="flex flex-1 min-h-0">
+        <ExplorerPanel width={explorerW} onResize={setExplorerW} />
+        <div className="w-px bg-sc-border flex-shrink-0" />
+        <WorkspacePanel />
+        <div className="w-px bg-sc-border flex-shrink-0" />
+        <AgentPanel width={agentW} onResize={setAgentW} />
       </div>
 
-      {/* 固定左栏（资源管理器）+ 主区 dock */}
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-        <FileTree />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Layout model={model} factory={factory} />
-        </div>
-      </div>
+      {/* StatusBar（§30，24px） */}
+      <footer className="h-6 bg-sc-bg border-t border-sc-border-subtle flex items-center px-3 text-[11px] text-sc-secondary flex-shrink-0">
+        <span className="mr-3">main</span>
+        <span className="mr-3">↻</span>
+        <span className="mr-3 text-sc-success">✓ 0</span>
+        <span>△ 0</span>
+        <span className="ml-auto">UTF-8 · YAML · SpecCode</span>
+      </footer>
     </div>
   )
 }

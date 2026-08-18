@@ -1,13 +1,59 @@
-// 资源管理器（VS Code 式左栏，固定不可 dock 拖拽）
-// 显示当前项目规约目录（.speccode/.architecture/）文件树，点击文件打开（编辑器加载）
-// 项目切换在 App 顶部工具栏（select）
+// 资源管理器文件树（设计稿 §9）——嵌套树 + active 态 + 语义图标
+// 显示 .speccode/.architecture/ 规约目录（/api/tree），点击文件打开（编辑器加载）
 
 import { useCallback, useEffect, useState } from 'react'
 import { fetchTree, TreeFile } from '../api'
 
+function TreeDir({
+  label,
+  open,
+  onToggle,
+}: {
+  label: string
+  open: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div
+      className="flex items-center gap-1 h-[22px] px-2 rounded hover:bg-sc-hover cursor-pointer text-sc-text"
+      onClick={onToggle}
+    >
+      <span className="text-[10px] text-sc-muted w-3">{open ? '⌄' : '›'}</span>
+      <span className="text-[12px] text-sc-secondary">▸ {label}</span>
+    </div>
+  )
+}
+
+function TreeFileItem({
+  name,
+  active,
+  dir,
+  onOpen,
+}: {
+  name: string
+  active?: boolean
+  dir?: boolean
+  onOpen: () => void
+}) {
+  return (
+    <div
+      className={`flex items-center gap-1 h-[22px] px-2 rounded cursor-pointer ${
+        active ? 'sc-selected text-sc-text' : 'text-sc-secondary hover:bg-sc-hover'
+      }`}
+      onClick={onOpen}
+      title={name}
+    >
+      <span className="w-3" />
+      <span className={active ? 'text-sc-info' : 'text-sc-muted'}>{dir ? '▸' : '·'}</span>
+      <span className="text-[12px] truncate">{name}</span>
+    </div>
+  )
+}
+
 export function FileTree() {
   const [project, setProject] = useState('')
   const [files, setFiles] = useState<TreeFile[]>([])
+  const [open, setOpen] = useState(true)
 
   const loadTree = useCallback(async () => {
     try {
@@ -32,53 +78,34 @@ export function FileTree() {
 
   const openFile = (f: TreeFile) => {
     if (f.dir) return
-    // 打开文件 → 编辑器加载（dispatch 'open-file'，Editor 监听）
     window.dispatchEvent(new CustomEvent('open-file', { detail: { name: f.name, path: f.path } }))
   }
 
+  const regular = files.filter((f) => !f.dir)
+  const dirs = files.filter((f) => f.dir)
+
   return (
-    <div
-      style={{
-        width: 220,
-        borderRight: '1px solid #333',
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        background: '#1e1e1e',
-      }}
-    >
-      <div
-        style={{
-          padding: '6px 8px',
-          borderBottom: '1px solid #333',
-          color: '#ccc',
-          fontSize: 12,
-          fontWeight: 700,
-        }}
-      >
-        {project || '…'}
-      </div>
-      <div style={{ flex: 1, overflow: 'auto', padding: '4px 0' }}>
-        {files.map((f) => (
-          <div
-            key={f.path}
-            onClick={() => openFile(f)}
-            style={{
-              padding: '3px 8px',
-              cursor: f.dir ? 'default' : 'pointer',
-              fontSize: 13,
-              color: f.dir ? '#888' : '#ddd',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-            title={f.path}
-          >
-            {f.dir ? '📁 ' : '📄 '}
-            {f.name}
+    <div className="flex-1 overflow-auto py-1">
+      <div className="text-[11px] text-sc-muted px-2 pb-1">{project || '…'}</div>
+      <TreeDir label=".speccode" open={open} onToggle={() => setOpen(!open)} />
+      {open && (
+        <div className="pl-3">
+          <TreeDir label=".architecture" open={open} onToggle={() => setOpen(!open)} />
+          <div className="pl-3">
+            {regular.map((f) => (
+              <TreeFileItem
+                key={f.path}
+                name={f.name}
+                active={f.name === 'architecture.yaml'}
+                onOpen={() => openFile(f)}
+              />
+            ))}
+            {dirs.map((d) => (
+              <TreeFileItem key={d.path} name={d.name} dir onOpen={() => openFile(d)} />
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

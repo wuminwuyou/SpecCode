@@ -32,8 +32,8 @@ const EDGE_COLORS: Record<string, string> = {
   IMPLEMENTS: '#22c55e',
   EXTENDS: '#a855f7',
 }
-const VIOLATION_NEW = '#ef4444' // 新增违规（拦截）
-const VIOLATION_KNOWN = '#f59e0b' // 存量违规（技术债，不阻断）
+const VIOLATION_NEW = '#f85149' // 新增违规（拦截，设计稿 §4 Error）
+const VIOLATION_KNOWN = '#d29922' // 存量违规（技术债，设计稿 §4 Warning）
 
 function getEdgeColor(label?: string): string {
   return EDGE_COLORS[label || ''] || '#94a3b8'
@@ -434,27 +434,30 @@ export function Canvas() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container: { width: '100%', height: '100%', display: 'flex', flexDirection: 'column' },
+  container: { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#0d1117' },
   toolbar: {
-    height: 44, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '0 16px', backgroundColor: '#1e293b', color: '#fff', flexShrink: 0, zIndex: 10,
+    height: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    padding: '0 12px', backgroundColor: '#11161d', color: '#e6edf3', flexShrink: 0, zIndex: 10,
+    borderBottom: '1px solid #30363d',
   },
-  title: { fontWeight: 600, fontSize: 14 },
-  toolbarRight: { display: 'flex', gap: 8 },
+  title: { fontWeight: 600, fontSize: 13, color: '#e6edf3' },
+  toolbarRight: { display: 'flex', gap: 6 },
   btn: {
-    padding: '6px 12px', border: 'none', borderRadius: 6,
-    backgroundColor: '#334155', color: '#e2e8f0', cursor: 'pointer', fontSize: 12, fontWeight: 500,
+    padding: '4px 10px', border: '1px solid #30363d', borderRadius: 4,
+    backgroundColor: 'transparent', color: '#e6edf3', cursor: 'pointer', fontSize: 12,
+    height: 28,
   },
   footer: {
-    height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#1e293b', color: '#94a3b8', fontSize: 11, flexShrink: 0, zIndex: 10,
+    height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#0d1117', color: '#6e7681', fontSize: 11, flexShrink: 0, zIndex: 10,
+    borderTop: '1px solid #21262d',
   },
   centerScreen: {
     width: '100%', height: '100%', display: 'flex', flexDirection: 'column',
     alignItems: 'center', justifyContent: 'center',
   },
   spinner: {
-    width: 40, height: 40, border: '3px solid #e2e8f0', borderTopColor: '#3b82f6',
+    width: 40, height: 40, border: '3px solid #30363d', borderTopColor: '#3b82f6',
     borderRadius: '50%', animation: 'spin 0.8s linear infinite',
   },
 }
