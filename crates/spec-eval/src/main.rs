@@ -41,7 +41,7 @@ fn report_ds(proj: &config::ProjectConfig, root: &Path) -> Result<ds::DsResult> 
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root
-        .join(".SpecCode/.architecture/architecture-ds.yaml");
+        .join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
     println!("== {}（{}）==", proj.name, proj.note);
@@ -82,11 +82,11 @@ fn bunch_metrics(proj: &config::ProjectConfig, root: &Path, alg: &str, runs: usi
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
     let ds_path = proj_root
-        .join(".SpecCode/.architecture/architecture-ds.yaml");
+        .join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
     // MDG
-    let mdg_path = proj_root.join(".SpecCode/.architecture/.eval-mdg.txt");
+    let mdg_path = proj_root.join(".speccode/.architecture/.eval-mdg.txt");
     let deps = scan_result.dep_pairs();
     bunch::write_mdg(mdg_path.to_str().unwrap(), &deps)?;
 
@@ -153,7 +153,7 @@ fn skeleton_metrics(proj: &config::ProjectConfig, root: &Path, mode: usize) -> R
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
-    let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
+    let ds_path = proj_root.join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
     // 扫描结果 → 骨架输入（对象 id = 类全名/文件路径，与 DS 分区同 key）
@@ -258,7 +258,7 @@ fn l3_on_ds(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
-    let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
+    let ds_path = proj_root.join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
     let input = SkeletonInput {
@@ -562,7 +562,7 @@ fn export_arch(proj: &config::ProjectConfig, root: &Path, mode: usize) -> Result
         "rules": rules_out,
     });
     let yaml = serde_yaml::to_string(&arch)?;
-    let out_path = proj_root.join(".SpecCode/.architecture/architecture-recovered.yaml");
+    let out_path = proj_root.join(".speccode/.architecture/architecture-recovered.yaml");
     std::fs::create_dir_all(out_path.parent().unwrap())?;
     std::fs::write(&out_path, yaml)?;
     println!("== {} 架构规约（纯算法恢复）→ {}", proj.name, out_path.display());
@@ -580,7 +580,7 @@ fn llm_apply(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
-    let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
+    let ds_path = proj_root.join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
     let input = SkeletonInput {
         objects: scan_result
@@ -650,7 +650,7 @@ fn pipeline_metrics(proj: &config::ProjectConfig, root: &Path) -> Result<()> {
         excludes: proj.excludes.iter().map(|s| s.to_string()).collect(),
     };
     let scan_result = scan::scan_lite(&proj_root, &cfg)?;
-    let ds_path = proj_root.join(".SpecCode/.architecture/architecture-ds.yaml");
+    let ds_path = proj_root.join(".speccode/.architecture/architecture-ds.yaml");
     let ds_result = ds::parse_ds(ds_path.to_str().unwrap(), &scan_result)?;
 
     let input = SkeletonInput {

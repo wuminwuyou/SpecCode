@@ -70,7 +70,7 @@ fn main() {
         .to_path_buf();
     let arch = arch_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
+        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.speccode/.architecture/architecture.yaml"));
 
     let model = if !arch.exists() {
         // greenfield 期：规约尚未生成 → 无约束可校验，no-op 放行

@@ -1,5 +1,5 @@
 // 资源管理器（VS Code 式左栏，固定不可 dock 拖拽）
-// 显示当前项目规约目录（.SpecCode/.architecture/）文件树，点击文件打开（编辑器加载）
+// 显示当前项目规约目录（.speccode/.architecture/）文件树，点击文件打开（编辑器加载）
 // 项目切换在 App 顶部工具栏（select）
 
 import { useCallback, useEffect, useState } from 'react'

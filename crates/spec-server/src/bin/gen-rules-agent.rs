@@ -1,7 +1,7 @@
 //! gen-rules-agent CLI — 生成「教」的上下文文件 rules-agent.md（Agent 约束层 §2.1）
 //!
 //! 用法: gen-rules-agent [--arch <architecture.yaml>] [--output <rules-agent.md>]
-//!   默认读 <项目>/.SpecCode/.architecture/architecture.yaml → 生成 rules-agent.md
+//!   默认读 <项目>/.speccode/.architecture/architecture.yaml → 生成 rules-agent.md
 //!
 //! 产物给模型消费 → 英文 + 结构化（token 省、指令遵循可靠、规则实体本就是英文标识符）；
 //! 哨兵块包裹，可被脚本解析/替换。
@@ -25,7 +25,7 @@ fn main() {
         }
     }
 
-    // 默认路径：<root>/test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml
+    // 默认路径：<root>/test/UnibridgeBackend/.speccode/.architecture/architecture.yaml
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(3)
@@ -33,7 +33,7 @@ fn main() {
         .to_path_buf();
     let arch = arch_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
+        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.speccode/.architecture/architecture.yaml"));
 
     let yaml = match std::fs::read_to_string(&arch) {
         Ok(y) => y,

@@ -43,7 +43,7 @@ fn main() {
         .to_path_buf();
     let arch = arch_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
+        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.speccode/.architecture/architecture.yaml"));
 
     let yaml = match std::fs::read_to_string(&arch) {
         Ok(y) => y,

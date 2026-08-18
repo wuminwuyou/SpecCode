@@ -23,12 +23,12 @@ pub fn root() -> PathBuf {
 
 /// 默认架构规约（dogfooding：SpecCode 管理自己架构；M2 校验输入）
 pub fn default_arch() -> PathBuf {
-    root().join("SpecCode/.SpecCode/.architecture/architecture.yaml")
+    root().join("SpecCode/.speccode/.architecture/architecture.yaml")
 }
 
 /// 默认布局（外壳渲染输入）
 pub fn default_layout() -> PathBuf {
-    root().join("SpecCode/.SpecCode/.architecture/layout.yaml")
+    root().join("SpecCode/.speccode/.architecture/layout.yaml")
 }
 
 /// 解析 arch_path（query/body 参数覆盖默认）——项目切换支持（M3 D 决策）
@@ -39,11 +39,11 @@ pub fn resolve_arch_path(arch_path: Option<String>) -> PathBuf {
     }
 }
 
-/// 项目根目录（由 architecture.yaml 路径推导：<project>/.SpecCode/.architecture/architecture.yaml）
+/// 项目根目录（由 architecture.yaml 路径推导：<project>/.speccode/.architecture/architecture.yaml）
 pub fn project_dir_of(arch_path: &Path) -> PathBuf {
     arch_path
         .parent()                    // .architecture
-        .and_then(|p| p.parent())    // .SpecCode
+        .and_then(|p| p.parent())    // .speccode
         .and_then(|p| p.parent())    // <project>
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| root().join("test"))

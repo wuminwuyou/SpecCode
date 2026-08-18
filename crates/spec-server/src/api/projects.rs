@@ -1,6 +1,6 @@
 //! 项目列表 API（M3 D 决策，借鉴 IDE Open Recent）— GET /api/projects
 //!
-//! 扫描已知项目目录（SpecCode 自身 + test/*）下含 .SpecCode/.architecture/architecture.yaml 的，
+//! 扫描已知项目目录（SpecCode 自身 + test/*）下含 .speccode/.architecture/architecture.yaml 的，
 //! 返回 [{ name, path, arch_path }]——前端"打开项目"式切换。
 
 use axum::Json;
@@ -24,7 +24,7 @@ pub async fn projects() -> Json<serde_json::Value> {
 }
 
 fn scan_project(dir: &std::path::Path, list: &mut Vec<serde_json::Value>) {
-    let arch = dir.join(".SpecCode/.architecture/architecture.yaml");
+    let arch = dir.join(".speccode/.architecture/architecture.yaml");
     if arch.exists() {
         let name = dir
             .file_name()

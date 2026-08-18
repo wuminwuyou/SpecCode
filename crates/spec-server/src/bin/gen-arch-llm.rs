@@ -2,8 +2,8 @@
 //!
 //! 用法: gen-arch-llm <source_root> [--output <path>] [--layout <path>] [--roots r1,r2] [--api-key KEY]
 //!   source_root: 项目根目录（自动探测 src/main/java、java、src、app 等）
-//!   --output:    规约输出路径（默认 <source_root>/.SpecCode/.architecture/architecture.yaml）
-//!   --layout:    布局输出路径（默认 <source_root>/.SpecCode/.architecture/layout.yaml）
+//!   --output:    规约输出路径（默认 <source_root>/.speccode/.architecture/architecture.yaml）
+//!   --layout:    布局输出路径（默认 <source_root>/.speccode/.architecture/layout.yaml）
 //!
 //! 代码隔离（§9.7）：LLM 版结构逆向独立于 spec-algo 纯算法，复用 spec-scan 确定性事实层；
 //! 布局用服务层 LayoutEngine（spec_server::layout）。
@@ -121,7 +121,7 @@ fn main() {
     let yaml = serialize_arch(&ir, source_root);
     let out_path = output.unwrap_or_else(|| {
         format!(
-            "{}/.SpecCode/.architecture/architecture.yaml",
+            "{}/.speccode/.architecture/architecture.yaml",
             source_root.trim_end_matches('/')
         )
     });
@@ -139,7 +139,7 @@ fn main() {
     // 布局（服务层 LayoutEngine：architecture.yaml → layout.yaml）
     let layout_path = layout_out.unwrap_or_else(|| {
         format!(
-            "{}/.SpecCode/.architecture/layout.yaml",
+            "{}/.speccode/.architecture/layout.yaml",
             source_root.trim_end_matches('/')
         )
     });

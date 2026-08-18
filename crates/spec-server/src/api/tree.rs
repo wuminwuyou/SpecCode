@@ -1,6 +1,6 @@
 //! 规约文件树 API — GET /api/tree
 //!
-//! 资源管理器（VS Code 式左栏）数据源：列规约目录（.SpecCode/.architecture/）文件，
+//! 资源管理器（VS Code 式左栏）数据源：列规约目录（.speccode/.architecture/）文件，
 //! 前端 FileTree 展示 + 点击打开。
 
 use axum::{extract::Query, Json};

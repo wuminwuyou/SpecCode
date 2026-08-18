@@ -42,7 +42,7 @@ fn main() {
         .to_path_buf();
     let arch = arch_path
         .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml"));
+        .unwrap_or_else(|| root.join("test/UnibridgeBackend/.speccode/.architecture/architecture.yaml"));
     let out = out_dir
         .map(PathBuf::from)
         .unwrap_or_else(|| arch.parent().unwrap().to_path_buf());

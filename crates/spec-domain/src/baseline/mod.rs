@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::rule_engine::{Violation, ViolationLevel};
 
-/// 基线存储路径（相对架构目录：<项目>/.SpecCode/.architecture/baselines/）
-pub const BASELINE_DIR: &str = ".SpecCode/.architecture/baselines";
+/// 基线存储路径（相对架构目录：<项目>/.speccode/.architecture/baselines/）
+pub const BASELINE_DIR: &str = ".speccode/.architecture/baselines";
 
 /// 变更事件（时序统一：事件日志，delta 语义）
 #[derive(Debug, Clone, Serialize, Deserialize)]

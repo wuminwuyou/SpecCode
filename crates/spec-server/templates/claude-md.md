@@ -1,5 +1,5 @@
 <!-- SpecCode 约束层（speccode init 生成；architecture.yaml 变更后重跑 speccode teach index 重新生成薄索引） -->
-@.SpecCode/.architecture/rules-thin.yaml
+@.speccode/.architecture/rules-thin.yaml
 
 ## SpecCode 架构约束
 

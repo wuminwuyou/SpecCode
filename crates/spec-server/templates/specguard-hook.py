@@ -100,7 +100,7 @@ def main():
             ",".join(sorted(new_only)),
             # 检查项目自己的规约 + 豁免（hook cwd = 项目根）
             "--arch",
-            os.path.abspath(os.path.join(".SpecCode", ".architecture", "architecture.yaml")),
+            os.path.abspath(os.path.join(".speccode", ".architecture", "architecture.yaml")),
         ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         out = proc.stdout or proc.stderr
@@ -131,7 +131,7 @@ def main():
         if from_id and to_id:
             cmd_from, cmd_to = (from_comp, to_comp) if (from_comp and to_comp) else (from_id, to_id)
             arch_abs = os.path.abspath(
-                os.path.join(".SpecCode", ".architecture", "architecture.yaml")
+                os.path.join(".speccode", ".architecture", "architecture.yaml")
             )
             speccode = os.path.join(os.path.dirname(GUARD_VALIDATE), "speccode.exe")
             if not os.path.exists(speccode):

@@ -2,7 +2,7 @@
 //!
 //! 用法: gen-arch <source_root> [--output <path>] [--roots r1,r2]
 //!   source_root: 项目根目录（自动探测 src/main/java、java、src、app 等）
-//!   --output:    规约输出路径（默认 <source_root>/.SpecCode/.architecture/architecture.yaml）
+//!   --output:    规约输出路径（默认 <source_root>/.speccode/.architecture/architecture.yaml）
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -67,7 +67,7 @@ fn main() {
     let yaml = serialize_arch(&ir, source_root);
     let out_path = output.unwrap_or_else(|| {
         format!(
-            "{}/.SpecCode/.architecture/architecture.yaml",
+            "{}/.speccode/.architecture/architecture.yaml",
             source_root.trim_end_matches('/')
         )
     });

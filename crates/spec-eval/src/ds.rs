@@ -1,6 +1,6 @@
 //! DS 基准解析器
 //!
-//! 解析 `<项目>/.SpecCode/.architecture/architecture-ds.yaml`，
+//! 解析 `<项目>/.speccode/.architecture/architecture-ds.yaml`，
 //! 用扫描对象全集展开 components[].packages[] 条目
 //! （类全名精确 / 包前缀 / 目录前缀），得到：
 //!   - L3 组件分区：对象 → 组件
