@@ -3,9 +3,9 @@
 //! 布局引擎在服务层（Rust）：architecture.yaml → layout.yaml 的翻译；
 //! 渲染由外壳（TS React Flow）消费 layout.yaml。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use axum::Json;
+use axum::{extract::Query, Json};
 use serde::{Deserialize, Serialize};
 
 use crate::api;
@@ -13,6 +13,14 @@ use crate::layout::{Layout, LayoutEngine};
 
 #[derive(Deserialize)]
 pub struct RegenReq {
+    #[serde(default)]
+    pub arch_path: Option<String>,
+    #[serde(default)]
+    pub layout_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct LayoutParams {
     #[serde(default)]
     pub arch_path: Option<String>,
     #[serde(default)]
@@ -35,9 +43,16 @@ pub struct ApiResp<T> {
     pub error: Option<String>,
 }
 
-/// GET /api/layout — 读取当前 layout.yaml
-pub async fn get_layout() -> Json<serde_json::Value> {
-    let path = api::default_layout();
+/// GET /api/layout — 读取 layout.yaml（arch_path 项目切换：读对应项目 layout）
+pub async fn get_layout(Query(q): Query<LayoutParams>) -> Json<serde_json::Value> {
+    let path = match (&q.layout_path, &q.arch_path) {
+        (Some(lp), _) => PathBuf::from(lp),
+        (None, Some(arch)) => Path::new(arch)
+            .parent()
+            .map(|d| d.join("layout.yaml"))
+            .unwrap_or_else(api::default_layout),
+        (None, None) => api::default_layout(),
+    };
     match std::fs::read_to_string(&path) {
         Ok(yaml) => match serde_yaml::from_str::<Layout>(&yaml) {
             Ok(layout) => Json(serde_json::json!({ "success": true, "data": layout })),

@@ -1,0 +1,19 @@
+{
+  "project_id": "SpecCode",
+  "commit": "b335f7480cfd5c556dea3bb4e7bb941f5038f957",
+  "known_violations": [
+    "r-g-001|d16eb91ccaf578b8|c-7|c-4",
+    "r-g-001|d16eb91ccaf578b8|c-7|c-5",
+    "r-g-002|9678069e9c454ef8|c-7|c-1",
+    "r-g-003|a7b2d18483ff0630|c-4|c-1",
+    "r-g-003|a7b2d18483ff0630|c-5|c-1",
+    "r-g-003|a7b2d18483ff0630|c-6|c-1",
+    "r-g-004|f4c7c1970385d9ba|c-4|c-2",
+    "r-g-004|f4c7c1970385d9ba|c-5|c-2",
+    "r-g-004|f4c7c1970385d9ba|c-5|c-3",
+    "r-g-004|f4c7c1970385d9ba|c-6|c-2",
+    "r-g-005|e155e22f83d81b52|c-7|c-2",
+    "r-g-005|e155e22f83d81b52|c-7|c-3"
+  ],
+  "events": []
+}

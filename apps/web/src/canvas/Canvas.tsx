@@ -199,6 +199,17 @@ export function Canvas() {
 
   useEffect(() => { loadAll() }, [loadAll])
 
+  // M3 事件协调：规约保存 / 项目切换 → 重新加载
+  useEffect(() => {
+    const onReload = () => loadAll()
+    window.addEventListener('spec-saved', onReload)
+    window.addEventListener('project-changed', onReload)
+    return () => {
+      window.removeEventListener('spec-saved', onReload)
+      window.removeEventListener('project-changed', onReload)
+    }
+  }, [loadAll])
+
   // layout / check 变化 → 重建节点与边（服务端违规驱动染色）
   useEffect(() => {
     if (!layout) return
@@ -210,6 +221,43 @@ export function Canvas() {
   const refreshCheck = useCallback(() => {
     api.fetchCheck().then(setCheck).catch(console.error)
   }, [])
+
+  // M3 非核心：Regenerate 确认（避免误覆盖画布布局）
+  const handleRegenerate = useCallback(() => {
+    if (!window.confirm('重新生成布局将覆盖当前画布布局，继续？')) return
+    api.regenerateLayout().then(setLayout).catch(console.error)
+  }, [setLayout])
+
+  // M3 B2：画布架构编辑（重命名/删除选中节点 → 服务端改规约 → 双向刷新）
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const handleRename = async () => {
+    if (!selectedId) return
+    const node = nodes.find((n) => n.id === selectedId)
+    const cur = (node?.data as { label?: string } | undefined)?.label ?? selectedId
+    const newName = window.prompt('新名称：', cur)
+    if (!newName) return
+    try {
+      await api.editSpec({ rename: { id: selectedId, new_name: newName } })
+      await loadAll()
+      window.dispatchEvent(new Event('spec-saved'))
+    } catch (e: unknown) {
+      alert(`重命名失败: ${(e as Error).message}`)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedId) return
+    if (!window.confirm(`删除节点 ${selectedId}？（相关 relation/rule 一并移除）`)) return
+    try {
+      await api.editSpec({ delete: { id: selectedId } })
+      setSelectedId(null)
+      await loadAll()
+      window.dispatchEvent(new Event('spec-saved'))
+    } catch (e: unknown) {
+      alert(`删除失败: ${(e as Error).message}`)
+    }
+  }
 
   const handleSave = useCallback(async () => {
     if (!layout || !apiAvailable) return
@@ -271,12 +319,12 @@ export function Canvas() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'r' && apiAvailable) {
         e.preventDefault()
-        api.regenerateLayout().then(setLayout).catch(console.error)
+        handleRegenerate()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [handleSave, apiAvailable])
+  }, [handleSave, apiAvailable, handleRegenerate])
 
   if (loading) {
     return (
@@ -332,11 +380,17 @@ export function Canvas() {
                 </button>
               )}
               <button onClick={handleSave} style={styles.btn} title="Ctrl+S">💾 Save</button>
-              <button
-                onClick={() => api.regenerateLayout().then(setLayout).catch(console.error)}
-                style={styles.btn}
-                title="Ctrl+R"
-              >🔄 Regenerate</button>
+              <button onClick={handleRegenerate} style={styles.btn} title="Ctrl+R">🔄 Regenerate</button>
+              {selectedId && (
+                <>
+                  <button onClick={handleRename} style={styles.btn} title="重命名选中节点">
+                    ✏️ 重命名
+                  </button>
+                  <button onClick={handleDelete} style={styles.btn} title="删除选中节点">
+                    🗑 删除
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -347,6 +401,7 @@ export function Canvas() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onSelectionChange={(params) => setSelectedId(params.nodes?.[0]?.id ?? null)}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes as any}
         defaultViewport={layout?.viewport || { x: 0, y: 0, zoom: 1 }}

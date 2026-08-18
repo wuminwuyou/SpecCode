@@ -8,6 +8,8 @@ pub mod guard;
 pub mod spec;
 pub mod layout;
 pub mod baseline;
+pub mod exemptions;
+pub mod projects;
 
 /// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-server）
 pub fn root() -> PathBuf {
@@ -18,14 +20,22 @@ pub fn root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 默认架构规约（M2 校验输入；测试项目 MVP 固定 UnibridgeBackend）
+/// 默认架构规约（dogfooding：SpecCode 管理自己架构；M2 校验输入）
 pub fn default_arch() -> PathBuf {
-    root().join("test/UnibridgeBackend/.SpecCode/.architecture/architecture.yaml")
+    root().join("SpecCode/.SpecCode/.architecture/architecture.yaml")
 }
 
 /// 默认布局（外壳渲染输入）
 pub fn default_layout() -> PathBuf {
-    root().join("test/UnibridgeBackend/.SpecCode/.architecture/layout.yaml")
+    root().join("SpecCode/.SpecCode/.architecture/layout.yaml")
+}
+
+/// 解析 arch_path（query/body 参数覆盖默认）——项目切换支持（M3 D 决策）
+pub fn resolve_arch_path(arch_path: Option<String>) -> PathBuf {
+    match arch_path {
+        Some(p) if !p.is_empty() => PathBuf::from(p),
+        _ => default_arch(),
+    }
 }
 
 /// 项目根目录（由 architecture.yaml 路径推导：<project>/.SpecCode/.architecture/architecture.yaml）

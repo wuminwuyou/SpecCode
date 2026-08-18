@@ -19,7 +19,8 @@ pub async fn rebase() -> Json<serde_json::Value> {
 }
 
 async fn build_baseline() -> Json<serde_json::Value> {
-    let (violations, _warnings, _arch_type) = match crate::api::check::load_and_validate() {
+    let (violations, _warnings, _arch_type, _candidates) =
+        match crate::api::check::load_and_validate(&crate::api::default_arch()) {
         Ok(x) => x,
         Err(e) => return Json(json!({ "success": false, "error": e })),
     };
