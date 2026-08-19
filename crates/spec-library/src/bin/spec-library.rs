@@ -47,8 +47,8 @@ fn run(args: &[String]) -> Result<()> {
             if args.get(2).map(String::as_str) == Some("rebuild") {
                 let root = PathBuf::from(args.get(3).map(String::as_str).unwrap_or("."));
                 let mut idx = SpecIndex::open(&root, &db_path(&root))?;
-                let edges = idx.load_graph()?;
                 let stats = idx.rebuild()?;
+                let edges = idx.load_graph()?;
                 println!(
                     "索引重建完成: {} 节点 ({} 文档) / {} 边 (graph.yaml) / {} 错误",
                     stats.nodes, stats.documents, edges, stats.errors

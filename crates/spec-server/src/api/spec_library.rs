@@ -108,19 +108,20 @@ pub async fn rebuild(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
     let root = lib_root(&p);
     match SpecIndex::open(&root, &db_path(&root)) {
         Ok(mut idx) => {
+            let stats = match idx.rebuild() {
+                Ok(s) => s,
+                Err(e) => return Json(json!({ "success": false, "error": e.to_string() })),
+            };
             let edges = idx.load_graph().unwrap_or(0);
-            match idx.rebuild() {
-                Ok(stats) => Json(json!({
-                    "success": true,
-                    "data": {
-                        "nodes": stats.nodes,
-                        "documents": stats.documents,
-                        "edges": edges,
-                        "errors": stats.errors
-                    }
-                })),
-                Err(e) => Json(json!({ "success": false, "error": e.to_string() })),
-            }
+            Json(json!({
+                "success": true,
+                "data": {
+                    "nodes": stats.nodes,
+                    "documents": stats.documents,
+                    "edges": edges,
+                    "errors": stats.errors
+                }
+            }))
         }
         Err(e) => Json(json!({ "success": false, "error": e.to_string() })),
     }

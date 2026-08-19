@@ -1,172 +1,402 @@
-// 规约库视图（阶段二，P3）——控制台主画布 = 规约图（文档节点 + 边，维度分区着色）
-// 点击文档节点 → 打开文档（复用 open-file 事件，如文件打开）；架构文档下钻架构图
-// 数据：/api/spec-library/graph（文档层）
+// 规约库（Specification Repository）可视化图 —— 按《SpecCode 前端视觉设计稿.md》实现
+// 深色工程风 + 分层图布局 + 六维节点类型图例 + 四种关系类型 + 图谱探索（hover/click/dblclick/zoom）
+// 数据：/api/spec-library/graph（文档层）+ documents（子条目数）
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import ReactFlow, {
   Background,
   Controls,
   MarkerType,
   Handle,
   Position,
+  ReactFlowProvider,
+  useReactFlow,
   type NodeProps,
   type Edge,
   type Node,
+  type NodeMouseHandler,
 } from 'reactflow'
+import {
+  Box,
+  Server,
+  BriefcaseBusiness,
+  BadgeCheck,
+  FileText,
+  Gauge,
+  Star,
+  RefreshCw,
+} from 'lucide-react'
 import 'reactflow/dist/style.css'
-import { fetchSpecLibraryGraph, rebuildSpecLibraryIndex, SpecLibraryNode } from '../api'
+import {
+  fetchSpecLibraryGraph,
+  fetchSpecLibraryDocuments,
+  rebuildSpecLibraryIndex,
+  SpecLibraryNode,
+} from '../api'
+import {
+  DIMENSIONS,
+  DIMENSION_KEYS,
+  LAYERS,
+  LAYER_HEIGHT,
+  NODE_DIMENSIONS,
+  RELATIONS,
+  relationKey,
+  THEME,
+} from './config'
 
-// 六维维度 → 颜色（规约库图分组着色）
-const DIM_COLORS: Record<string, string> = {
-  architecture: '#58a6ff', // 蓝
-  operations: '#3fb950', // 绿
-  product: '#d29922', // 黄
-  quality: '#f85149', // 红
-  engineering: '#a371f7', // 紫
-  nonfunctional: '#56d4dd', // 青
+// Lucide 图标映射
+const ICONS: Record<string, typeof Box> = {
+  Box,
+  Server,
+  BriefcaseBusiness,
+  BadgeCheck,
+  FileText,
+  Gauge,
 }
-const DIM_COLORS_ARRAY = Object.entries(DIM_COLORS)
 
-const kindIcon = (kind: string) => (kind === 'document' ? '📄' : '📑')
+interface FlowNodeData {
+  node: SpecLibraryNode
+  childCount: number
+  hovered: boolean
+  dimmed: boolean
+  selected: boolean
+}
 
-function DocNode({ data }: NodeProps) {
-  const n = data as unknown as { node: SpecLibraryNode; childCount: number }
-  const color = DIM_COLORS[n.node.dimension] ?? '#8b949e'
+// ─── 节点卡片（设计稿 §十二：ID/名称/版本 三行 + star）───
+
+function SpecNodeCard({ data }: NodeProps) {
+  const d = data as unknown as FlowNodeData
+  const n = d.node
+  const dim = DIMENSIONS[n.dimension] ?? DIMENSIONS.engineering
+  const Icon = ICONS[dim.icon] ?? FileText
+  const base = {
+    background: THEME.panel,
+    border: `1px solid ${THEME.border}`,
+    borderLeft: `3px solid ${dim.color}`,
+    boxShadow: d.hovered ? `0 0 0 1px ${dim.color}66, 0 8px 24px rgba(0,0,0,0.5)` : '0 2px 8px rgba(0,0,0,0.35)',
+    opacity: d.dimmed ? 0.25 : 1,
+    transition: 'opacity 0.15s, box-shadow 0.15s',
+    borderRadius: 8,
+  }
   return (
     <div
-      className="rounded-md border px-3 py-2 text-xs"
       style={{
-        borderColor: color,
-        borderLeft: `3px solid ${color}`,
-        background: '#161b22',
-        width: 200,
-        boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
+        width: NODE_DIMENSIONS.width,
+        height: NODE_DIMENSIONS.height,
+        ...base,
       }}
+      className="px-2.5 py-2"
     >
-      <div className="flex items-center gap-1.5">
-        <span>{kindIcon(n.node.kind)}</span>
-        <span className="font-semibold truncate text-sc-text">{n.node.name}</span>
+      {/* 第一行：图标 + ID + star */}
+      <div className="flex items-center gap-1.5" style={{ height: 20 }}>
+        <span
+          className="flex items-center justify-center rounded"
+          style={{ width: 18, height: 18, background: `${dim.color}1f`, color: dim.color }}
+        >
+          <Icon size={12} strokeWidth={2} />
+        </span>
+        <span
+          className="truncate flex-1"
+          style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.02em', color: THEME.textSecondary }}
+        >
+          {n.id.split(':').pop()}
+        </span>
+        <Star size={12} strokeWidth={2} color={d.selected ? '#FACC15' : THEME.textMuted} />
       </div>
-      <div className="text-[10px] text-sc-muted mt-0.5">
-        {n.node.dimension}
-        {n.childCount > 0 ? ` · ${n.childCount} 条目` : ''}
+      {/* 第二行：名称 */}
+      <div
+        className="truncate mt-1"
+        style={{ fontSize: 13, fontWeight: 500, color: THEME.textPrimary }}
+      >
+        {n.name}
       </div>
-      <Handle type="target" position={Position.Left} style={{ background: color }} />
-      <Handle type="source" position={Position.Right} style={{ background: color }} />
+      {/* 第三行：版本 + 子条目数 */}
+      <div className="flex items-center justify-between mt-1" style={{ fontSize: 11, color: THEME.textMuted }}>
+        <span>v1.0.0</span>
+        <span>
+          {n.dimension}
+          {d.childCount > 0 ? ` · ${d.childCount} 条目` : ''}
+        </span>
+      </div>
+      <Handle type="target" position={Position.Left} style={{ background: dim.color, width: 6, height: 6 }} />
+      <Handle type="source" position={Position.Right} style={{ background: dim.color, width: 6, height: 6 }} />
     </div>
   )
 }
 
-const nodeTypes = { doc: DocNode }
+const nodeTypes = { spec: SpecNodeCard }
+
+// ─── 主视图（ReactFlowProvider 包裹：useReactFlow 需在 provider 内）───
 
 export function SpecLibraryView() {
-  const [nodes, setNodes] = useState<Node[]>([])
-  const [edges, setEdges] = useState<Edge[]>([])
-  const [status, setStatus] = useState('加载中…')
+  return (
+    <ReactFlowProvider>
+      <SpecLibraryInner />
+    </ReactFlowProvider>
+  )
+}
 
-  const load = async () => {
-    try {
-      const g = await fetchSpecLibraryGraph()
-      // 分层布局：按维度分区
-      type Grouped = SpecLibraryNode & { childCount: number }
-      const groups = new Map<string, Grouped[]>()
-      for (const n of g.nodes) {
-        if (!groups.has(n.dimension)) groups.set(n.dimension, [])
-        groups.get(n.dimension)!.push({ ...n, childCount: 0 })
+function SpecLibraryInner() {
+  const [rfNodes, setRfNodes] = useState<Node[]>([])
+  const [rfEdges, setRfEdges] = useState<Edge[]>([])
+  const [dimCounts, setDimCounts] = useState<Record<string, number>>({})
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [status, setStatus] = useState('加载中…')
+  const [edgeTooltip, setEdgeTooltip] = useState<{
+    x: number
+    y: number
+    from: string
+    to: string
+    type: string
+  } | null>(null)
+  const { fitView } = useReactFlow()
+
+  // 分层布局：六维 → 五层，同层水平排列
+  const buildLayout = useCallback(
+    (docs: SpecLibraryNode[], childCounts: Record<string, number>, edges: Edge[]) => {
+      const perLayer = new Map<string, SpecLibraryNode[]>()
+      for (const n of docs) {
+        const layer = DIMENSIONS[n.dimension]?.layer ?? 'Application'
+        if (!perLayer.has(layer)) perLayer.set(layer, [])
+        perLayer.get(layer)!.push(n)
       }
-      let x = 0
-      let y = 0
-      const colW = 240
-      const rowH = 90
-      const rfNodes: Node[] = []
-      groups.forEach((list, dim) => {
-        x = 0
-        list.forEach((n) => {
-          rfNodes.push({
+      const nodes: Node[] = []
+      for (const [layer, list] of perLayer) {
+        const layerIdx = LAYERS.indexOf(layer as (typeof LAYERS)[number])
+        const y = layerIdx * LAYER_HEIGHT + 40
+        list.forEach((n, i) => {
+          const x = i * (NODE_DIMENSIONS.width + 24) + 30
+          nodes.push({
             id: n.id,
-            type: 'doc',
-            position: {
-              x: x * colW + (DIM_COLORS_ARRAY.findIndex(([d]) => d === dim) % 2) * 1200,
-              y: y * rowH,
-            },
-            data: { node: n, childCount: n.childCount },
+            type: 'spec',
+            position: { x, y },
+            data: {
+              node: n,
+              childCount: childCounts[n.id] ?? 0,
+              hovered: false,
+              dimmed: false,
+              selected: false,
+            } satisfies FlowNodeData,
           })
-          x++
-          y++
         })
+      }
+      return { nodes, edges }
+    },
+    [],
+  )
+
+  const load = useCallback(async () => {
+    try {
+      const [g, docs] = await Promise.all([fetchSpecLibraryGraph(), fetchSpecLibraryDocuments()])
+      const counts: Record<string, number> = {}
+      for (const k of DIMENSION_KEYS) counts[k] = 0
+      for (const n of g.nodes) counts[n.dimension] = (counts[n.dimension] ?? 0) + 1
+      setDimCounts(counts)
+
+      const childCounts: Record<string, number> = {}
+      for (const d of docs) childCounts[d.node.id] = d.child_count
+
+      const edges: Edge[] = g.edges.map((e, i) => {
+        const r = RELATIONS[relationKey(e.type)]
+        return {
+          id: `e${i}`,
+          source: e.from,
+          target: e.to,
+          type: 'smoothstep',
+          markerEnd: r.marker === 'arrow' ? { type: MarkerType.ArrowClosed, color: r.color, width: 16, height: 16 } : undefined,
+          style: {
+            stroke: r.color,
+            strokeWidth: 1.4,
+            strokeDasharray: r.strokeDasharray,
+            opacity: 0.85,
+          },
+          data: { edgeType: e.type, from: e.from, to: e.to },
+        }
       })
-      const rfEdges: Edge[] = g.edges.map((e, i) => ({
-        id: `e${i}`,
-        source: e.from,
-        target: e.to,
-        label: e.type,
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: '#8b949e', strokeWidth: 1.2 },
-        labelStyle: { fill: '#6e7681', fontSize: 10 },
-      }))
-      setNodes(rfNodes)
-      setEdges(rfEdges)
-      setStatus(`${g.nodes.length} 文档 · ${g.edges.length} 边`)
+
+      const { nodes } = buildLayout(g.nodes, childCounts, edges)
+      setRfNodes(nodes)
+      setRfEdges(edges)
+      setStatus(`${g.nodes.length} 规约 · ${edges.length} 关系`)
+      requestAnimationFrame(() => fitView({ padding: 0.2, duration: 300 }))
     } catch {
       setStatus('离线（需 spec-server 8080）')
     }
-  }
+  }, [buildLayout, fitView])
 
   useEffect(() => {
     load()
-  }, [])
+  }, [load])
 
-  const onNodeClick = (_e: React.MouseEvent, node: Node) => {
-    // 点击文档节点 → 打开文档（如文件打开；架构文档后续下钻架构图）
-    const n = (node.data as { node: SpecLibraryNode }).node
-    window.dispatchEvent(
-      new CustomEvent('open-file', {
-        detail: { name: n.name, path: `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}` },
-      }),
+  // 交互：hover / click → 相邻高亮 + 无关 dim
+  const isNeighbor = useCallback(
+    (a: string, b: string) => {
+      return rfEdges.some((e) => (e.source === a && e.target === b) || (e.source === b && e.target === a))
+    },
+    [rfEdges],
+  )
+
+  const onNodeMouseEnter: NodeMouseHandler = useCallback(
+    (_e, node) => {
+      setRfNodes((prev) =>
+        prev.map((n) => ({
+          ...n,
+          data: { ...n.data, hovered: n.id === node.id, dimmed: !isNeighbor(node.id, n.id) && n.id !== node.id },
+        })),
+      )
+    },
+    [isNeighbor],
+  )
+
+  const onNodeMouseLeave = useCallback(() => {
+    setRfNodes((prev) =>
+      prev.map((n) => ({ ...n, data: { ...n.data, hovered: false, dimmed: false, selected: n.id === selectedId } })),
     )
-  }
+  }, [selectedId])
+
+  const onNodeClick: NodeMouseHandler = useCallback(
+    (_e, node) => {
+      setSelectedId((prev) => (prev === node.id ? null : node.id))
+      setRfNodes((prev) =>
+        prev.map((n) => ({ ...n, data: { ...n.data, selected: n.id === node.id } })),
+      )
+    },
+    [],
+  )
+
+  // 双击 → 打开规约详情（如文件打开）
+  const onNodeDoubleClick: NodeMouseHandler = useCallback((_e, node) => {
+    const n = (node.data as FlowNodeData).node
+    const full = `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}`
+    window.dispatchEvent(
+      new CustomEvent('open-file', { detail: { name: n.name, path: full } }),
+    )
+  }, [])
 
   const onRebuild = async () => {
     const s = await rebuildSpecLibraryIndex()
-    setStatus(`重建完成：${s.documents} 文档 · ${s.nodes} 节点`)
+    setStatus(`重建完成：${s.documents} 文档 · ${s.nodes} 节点 · ${s.edges} 边`)
     load()
   }
 
+  // 边 tooltip
+  const onEdgeMouseEnter = useCallback(
+    (_e: React.MouseEvent, edge: Edge) => {
+      const d = edge.data as { edgeType?: string; from?: string; to?: string }
+      setEdgeTooltip({
+        x: _e.clientX,
+        y: _e.clientY,
+        from: d?.from ?? edge.source,
+        to: d?.to ?? edge.target,
+        type: relationKey(d?.edgeType ?? ''),
+      })
+    },
+    [],
+  )
+  const onEdgeMouseLeave = useCallback(() => setEdgeTooltip(null), [])
+
   return (
-    <div className="h-full flex flex-col">
-      <div className="h-9 flex items-center gap-2 px-3 border-b border-sc-border bg-sc-elevated flex-shrink-0 text-xs">
-        <span className="text-sc-text font-medium">规约库</span>
-        <span className="text-sc-muted">{status}</span>
+    <div className="h-full flex flex-col" style={{ background: THEME.bg }}>
+      {/* 顶部 Legend（设计稿 §三） */}
+      <div
+        className="flex items-center gap-6 px-4 py-2 flex-shrink-0 mx-3 mt-3"
+        style={{
+          border: `1px solid ${THEME.border}`,
+          borderRadius: 8,
+          background: 'rgba(10,20,31,0.75)',
+          backdropFilter: 'blur(12px)',
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <span style={{ fontSize: 11, color: THEME.textSecondary }}>节点类型</span>
+          {DIMENSION_KEYS.map((k) => (
+            <span key={k} className="flex items-center gap-1" style={{ fontSize: 11, color: THEME.textSecondary }}>
+              <span className="inline-block rounded-sm" style={{ width: 10, height: 10, background: DIMENSIONS[k].color }} />
+              {k} <span style={{ color: THEME.textMuted }}>{dimCounts[k] ?? 0}</span>
+            </span>
+          ))}
+        </div>
+        <div style={{ width: 1, height: 20, background: THEME.border }} />
+        <div className="flex items-center gap-3">
+          <span style={{ fontSize: 11, color: THEME.textSecondary }}>关系类型</span>
+          {Object.entries(RELATIONS).map(([k, r]) => (
+            <span key={k} className="flex items-center gap-1.5" style={{ fontSize: 11, color: THEME.textSecondary }}>
+              <svg width="28" height="8">
+                <line
+                  x1="0" y1="4" x2="28" y2="4"
+                  stroke={r.color}
+                  strokeWidth="1.6"
+                  strokeDasharray={r.strokeDasharray}
+                />
+              </svg>
+              {r.label.split(' ')[1] ?? k}
+            </span>
+          ))}
+        </div>
         <div className="flex-1" />
-        {/* 维度图例 */}
-        {Object.entries(DIM_COLORS).map(([d, c]) => (
-          <span key={d} className="flex items-center gap-1 text-sc-secondary">
-            <span className="w-2 h-2 rounded-full" style={{ background: c }} />
-            {d}
-          </span>
-        ))}
+        <span style={{ fontSize: 11, color: THEME.textMuted }}>{status}</span>
         <button
           onClick={onRebuild}
-          className="px-2 py-0.5 rounded border border-sc-border text-sc-secondary hover:bg-sc-hover"
+          className="flex items-center gap-1 px-2 py-1 rounded"
+          style={{ fontSize: 11, color: THEME.textSecondary, border: `1px solid ${THEME.border}`, background: THEME.panel2 }}
         >
-          ↻ 重建索引
+          <RefreshCw size={11} /> 重建索引
         </button>
       </div>
+
+      {/* 核心图谱 */}
       <div className="flex-1 min-h-0">
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
+          nodes={rfNodes}
+          edges={rfEdges}
           nodeTypes={nodeTypes}
+          onNodeMouseEnter={onNodeMouseEnter}
+          onNodeMouseLeave={onNodeMouseLeave}
           onNodeClick={onNodeClick}
-          fitView
+          onNodeDoubleClick={onNodeDoubleClick}
+          onEdgeMouseEnter={onEdgeMouseEnter}
+          onEdgeMouseLeave={onEdgeMouseLeave}
           minZoom={0.1}
-          maxZoom={2}
+          maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
+          fitView
+          defaultEdgeOptions={{ type: 'smoothstep' }}
         >
-          <Background color="#21262d" gap={20} />
-          <Controls />
+          <Background color="#1a2634" gap={24} size={1} />
+          <Controls
+            showInteractive={false}
+            style={{
+              background: THEME.panel,
+              border: `1px solid ${THEME.border}`,
+              borderRadius: 8,
+              color: THEME.textSecondary,
+            }}
+          />
         </ReactFlow>
       </div>
+
+      {/* 边 tooltip */}
+      {edgeTooltip && (
+        <div
+          className="fixed z-50 pointer-events-none px-3 py-2 rounded-md"
+          style={{
+            left: edgeTooltip.x + 12,
+            top: edgeTooltip.y + 12,
+            background: THEME.panel2,
+            border: `1px solid ${THEME.border}`,
+            fontSize: 11,
+            color: THEME.textSecondary,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+          }}
+        >
+          <div style={{ color: THEME.textPrimary, fontWeight: 500 }}>
+            {RELATIONS[edgeTooltip.type].label}
+          </div>
+          <div className="mt-1">
+            {edgeTooltip.from} <span style={{ color: THEME.textMuted }}>↓</span> {edgeTooltip.to}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
