@@ -1,0 +1,5 @@
+refs:
+  - spec: SpecCode技术设计
+    version: ^1.0
+  - spec: SpecCode 规约库设计
+    version: "*"

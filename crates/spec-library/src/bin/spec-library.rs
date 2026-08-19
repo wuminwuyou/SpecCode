@@ -14,13 +14,15 @@ const USAGE: &str = r#"SpecCode 规约库 CLI
   spec-library list <root> [--dimension D]    列节点（壳）
   spec-library graph <root>                   文档层图数据
   spec-library refs <root> <id>               影响面（反向边）
+  spec-library install <lib> <project> [--frozen]   项目同步规约副本 + lockfile
+  spec-library publish <lib> <name> <version> 规约发布（frontmatter version + git tag）
 
 规约库结构:
   <root>/specs/<dimension>/*.md|.yaml
   <root>/relations/graph.yaml
   <root>/index/snapshot.db  (gitignore)"#;
 
-fn db_path(root: &PathBuf) -> PathBuf {
+fn db_path(root: &std::path::Path) -> PathBuf {
     root.join("index/snapshot.db")
 }
 
@@ -95,6 +97,29 @@ fn run(args: &[String]) -> Result<()> {
                 println!("{} -{}-> {}", e.from, e.r#type, e.to);
             }
         }
+        "install" => {
+            let lib = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
+            let project = PathBuf::from(args.get(3).map(String::as_str).unwrap_or("."));
+            let frozen = args.iter().any(|a| a == "--frozen");
+            let speccode = spec_library::install::project_speccode_dir(&project);
+            let res = spec_library::install(&lib, &speccode, frozen)?;
+            println!(
+                "已同步 {} 份规约到 {}{}",
+                res.installed.len(),
+                speccode.display(),
+                if frozen { "（frozen 锁定）" } else { "" }
+            );
+            for e in &res.installed {
+                println!("  {}@{} → {}", e.name, e.version, e.path);
+            }
+            println!("lockfile: {}/spec.lock.json", speccode.display());
+        }
+        "publish" => {
+            let lib = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
+            let name = args.get(3).map(String::as_str).unwrap_or("");
+            let version = args.get(4).map(String::as_str).unwrap_or("");
+            publish(&lib, name, version)?;
+        }
         _ => println!("{USAGE}"),
     }
     Ok(())
@@ -108,6 +133,38 @@ fn arg_value(args: &[String], flag: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// 规约发布：frontmatter 写 version + git tag（简化：写版本号，git tag 提示）
+fn publish(lib: &std::path::Path, name: &str, version: &str) -> Result<()> {
+    // 按名字定位文档
+    let mut idx = SpecIndex::open(lib, &db_path(lib))?;
+    let docs = idx.query_documents()?;
+    let target = docs
+        .iter()
+        .map(|(n, _)| n)
+        .find(|n| n.name == name)
+        .ok_or_else(|| anyhow::anyhow!("规约库中未找到: {}", name))?;
+    let full = lib.join(&target.path);
+    let content = std::fs::read_to_string(&full)?;
+    let new_content = if content.starts_with("---") {
+        // 已有 frontmatter：插入/替换 version
+        if let Some(end) = content.find("\n---") {
+            let fm = &content[4..end]; // 跳过 ---\n
+            let mut lines: Vec<String> = fm.lines().map(String::from).collect();
+            lines.retain(|l| !l.starts_with("version:"));
+            lines.insert(0, format!("version: {version}"));
+            format!("---\n{}\n---\n{}", lines.join("\n"), &content[end + 4..])
+        } else {
+            content
+        }
+    } else {
+        format!("---\nversion: {version}\n---\n{content}")
+    };
+    std::fs::write(&full, new_content)?;
+    println!("已发布 {name}@v{version} → {}", full.display());
+    println!("提示：请 `git tag v{version}` 并推送（团队管理，git 权限 + PR review）");
+    Ok(())
 }
 
 /// 初始化规约库骨架（幂等，不覆盖已有文件）

@@ -1,0 +1,14 @@
+{
+  "SpecCode 规约库设计": {
+    "name": "SpecCode 规约库设计",
+    "version": "0.0.0",
+    "sha256": "6a669c3c53773e7c",
+    "path": "specs/engineering/SpecCode 规约库设计.md"
+  },
+  "SpecCode技术设计": {
+    "name": "SpecCode技术设计",
+    "version": "1.2.0",
+    "sha256": "7e49c9bd4210243e",
+    "path": "specs/engineering/SpecCode技术设计.md"
+  }
+}

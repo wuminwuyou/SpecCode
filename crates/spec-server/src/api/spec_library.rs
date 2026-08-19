@@ -22,6 +22,10 @@ pub struct LibParams {
     pub id: Option<String>,
     #[serde(default)]
     pub lib: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub frozen: Option<String>,
 }
 
 fn lib_root(p: &LibParams) -> std::path::PathBuf {
@@ -100,6 +104,28 @@ pub async fn refs(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
             Err(e) => Json(json!({ "success": false, "error": e.to_string() })),
         },
         Err(e) => Json(json!({ "success": false, "error": e })),
+    }
+}
+
+/// POST /api/spec-library/sync?project=<dir> → 项目同步规约副本（IDE 一键同步 = spec install）
+pub async fn sync(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
+    let project = match &p.project {
+        Some(x) if !x.is_empty() => std::path::PathBuf::from(x),
+        _ => return Json(json!({ "success": false, "error": "缺少 project 参数" })),
+    };
+    let lib = lib_root(&p);
+    let speccode = project.join(".speccode");
+    let frozen = p.frozen.as_deref() == Some("1");
+    match spec_library::install(&lib, &speccode, frozen) {
+        Ok(res) => Json(json!({
+            "success": true,
+            "data": {
+                "installed": res.installed,
+                "locked": res.locked,
+                "lockfile": speccode.join("spec.lock.json").display().to_string()
+            }
+        })),
+        Err(e) => Json(json!({ "success": false, "error": e.to_string() })),
     }
 }
 
