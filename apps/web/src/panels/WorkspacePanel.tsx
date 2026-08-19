@@ -5,7 +5,6 @@
 // - 底部面板：问题 / architecture.yaml（规约编辑专属 tab）/ 规约校验，默认折叠 + 可拖拽调高
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Canvas } from '../canvas/Canvas'
 import { Editor, OpenedFile } from '../editor/Editor'
 import { RulesPanel } from './RulesPanel'
 import { SpecLibraryView } from '../spec-library/SpecLibraryView'
@@ -14,7 +13,7 @@ import { fetchCheck, CheckResult, fetchTree } from '../api'
 const TAB_BAR_H = 36 // 底部面板 tab 栏高度（h-9）——折叠时仅剩此高度
 const EXPAND_H = 280 // 点 tab 展开的默认高度
 
-type ViewTab = { kind: 'canvas' } | { kind: 'spec-library' } | { kind: 'file'; path: string }
+type ViewTab = { kind: 'spec-library' } | { kind: 'file'; path: string }
 type BottomTab = 'problems' | 'arch' | 'rules'
 
 // ─── 顶部 editor tab（画布 / 文件，VS Code 式：active 高亮 + × 关闭）───
@@ -197,7 +196,7 @@ function BottomPanel({
 
 export function WorkspacePanel() {
   const [fileTabs, setFileTabs] = useState<OpenedFile[]>([])
-  const [activeTab, setActiveTab] = useState<ViewTab>({ kind: 'canvas' })
+  const [activeTab, setActiveTab] = useState<ViewTab>({ kind: 'spec-library' })
   const [bottomTab, setBottomTab] = useState<BottomTab>('problems')
   const [panelH, setPanelH] = useState(TAB_BAR_H) // 默认折叠（仅 tab 栏）
   const containerRef = useRef<HTMLDivElement>(null)
@@ -218,7 +217,7 @@ export function WorkspacePanel() {
     }
     const onProjectChanged = () => {
       setFileTabs([])
-      setActiveTab({ kind: 'canvas' })
+      setActiveTab({ kind: 'spec-library' })
       setBottomTab('problems')
       setPanelH(TAB_BAR_H)
     }
@@ -233,7 +232,7 @@ export function WorkspacePanel() {
   const closeFile = useCallback(
     (path: string) => {
       setFileTabs((prev) => prev.filter((t) => t.path !== path))
-      if (activeTab.kind === 'file' && activeTab.path === path) setActiveTab({ kind: 'canvas' })
+      if (activeTab.kind === 'file' && activeTab.path === path) setActiveTab({ kind: 'spec-library' })
     },
     [activeTab],
   )
@@ -276,9 +275,6 @@ export function WorkspacePanel() {
     <div ref={containerRef} className="flex-1 flex flex-col min-w-0">
       {/* 顶部 tab 栏：画布 + 文件树打开的文件 */}
       <div className="h-[42px] flex items-stretch bg-sc-elevated border-b border-sc-border flex-shrink-0 overflow-x-auto">
-        <EditorTab active={activeTab.kind === 'canvas'} onClick={() => setActiveTab({ kind: 'canvas' })}>
-          画布
-        </EditorTab>
         <EditorTab
           active={activeTab.kind === 'spec-library'}
           onClick={() => setActiveTab({ kind: 'spec-library' })}
@@ -299,9 +295,7 @@ export function WorkspacePanel() {
 
       {/* 中部：画布 / 文件编辑器 */}
       <div className="flex-1 min-h-0">
-        {activeTab.kind === 'canvas' ? (
-          <Canvas />
-        ) : activeTab.kind === 'spec-library' ? (
+        {activeTab.kind === 'spec-library' ? (
           <SpecLibraryView />
         ) : (
           <Editor key={activeTab.path} file={openedFile} />
