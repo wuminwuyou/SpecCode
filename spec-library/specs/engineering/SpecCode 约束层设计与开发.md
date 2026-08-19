@@ -1,3 +1,6 @@
+---
+type: design
+---
 # SpecCode 约束层设计与开发（约束型 Harness：规则引擎 + 护栏 + spec coding）
 
 > 本文档是 SpecCode 约束层（规则校验 + Agent 约束）的**设计**文档。

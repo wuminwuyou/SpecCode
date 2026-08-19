@@ -1,3 +1,6 @@
+---
+type: design
+---
 # SpecCode Desktop IDE — Frontend Design Specification
 
 > **Document Type:** Frontend Visual Design / Implementation Guide

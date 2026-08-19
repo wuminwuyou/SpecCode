@@ -38,6 +38,7 @@ impl SpecIndex {
               id        TEXT PRIMARY KEY,
               kind      TEXT NOT NULL,
               dimension TEXT NOT NULL,
+              spec_type TEXT,
               name      TEXT NOT NULL,
               path      TEXT NOT NULL,
               status    TEXT,
@@ -141,12 +142,13 @@ impl SpecIndex {
 
     fn insert_node(&self, n: &SpecNode) -> Result<()> {
         self.conn.execute(
-            "INSERT OR REPLACE INTO nodes (id, kind, dimension, name, path, status, strength, priority, parent, summary)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT OR REPLACE INTO nodes (id, kind, dimension, spec_type, name, path, status, strength, priority, parent, summary)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 n.id,
                 n.kind,
                 n.dimension,
+                n.spec_type,
                 n.name,
                 n.path,
                 n.status,
@@ -172,7 +174,7 @@ impl SpecIndex {
         q: Option<&str>,
     ) -> Result<Vec<SpecNode>> {
         let mut sql = String::from(
-            "SELECT id, kind, dimension, name, path, status, strength, priority, parent, summary FROM nodes",
+            "SELECT id, kind, dimension, spec_type, name, path, status, strength, priority, parent, summary FROM nodes",
         );
         let mut conds: Vec<String> = Vec::new();
         let mut args: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -207,13 +209,14 @@ impl SpecIndex {
                 id: r.get(0)?,
                 kind: r.get(1)?,
                 dimension: r.get(2)?,
-                name: r.get(3)?,
-                path: r.get(4)?,
-                status: r.get(5)?,
-                strength: r.get(6)?,
-                priority: r.get(7)?,
-                parent: r.get(8)?,
-                summary: r.get(9)?,
+                spec_type: r.get(3)?,
+                name: r.get(4)?,
+                path: r.get(5)?,
+                status: r.get(6)?,
+                strength: r.get(7)?,
+                priority: r.get(8)?,
+                parent: r.get(9)?,
+                summary: r.get(10)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
@@ -222,7 +225,7 @@ impl SpecIndex {
     /// 文档层节点（两级图：只返回 document 节点 + 各自的子条目数）
     pub fn query_documents(&self) -> Result<Vec<(SpecNode, usize)>> {
         let mut stmt = self.conn.prepare(
-            "SELECT n.id, n.kind, n.dimension, n.name, n.path, n.status, n.strength, n.priority, n.parent, n.summary,
+            "SELECT n.id, n.kind, n.dimension, n.spec_type, n.name, n.path, n.status, n.strength, n.priority, n.parent, n.summary,
                     (SELECT COUNT(*) FROM nodes c WHERE c.parent = n.id) AS child_count
              FROM nodes n WHERE n.kind = 'document'",
         )?;
@@ -232,18 +235,54 @@ impl SpecIndex {
                     id: r.get(0)?,
                     kind: r.get(1)?,
                     dimension: r.get(2)?,
-                    name: r.get(3)?,
-                    path: r.get(4)?,
-                    status: r.get(5)?,
-                    strength: r.get(6)?,
-                    priority: r.get(7)?,
-                    parent: r.get(8)?,
-                    summary: r.get(9)?,
+                    spec_type: r.get(3)?,
+                    name: r.get(4)?,
+                    path: r.get(5)?,
+                    status: r.get(6)?,
+                    strength: r.get(7)?,
+                    priority: r.get(8)?,
+                    parent: r.get(9)?,
+                    summary: r.get(10)?,
                 },
-                r.get::<_, usize>(10)?,
+                r.get::<_, usize>(11)?,
             ))
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// 自动推导引用边：文档 A 引用文档 B ⟺ A 的正文包含 B 的名称（显式引用检测，确定性）
+    /// 在 rebuild + load_graph 之后调用，避免覆盖人工 graph.yaml 边
+    pub fn derive_edges(&self) -> Result<usize> {
+        let docs = self.query_documents()?;
+        // 预读每个文档正文（避免 O(n²) 文件读）
+        let mut contents: Vec<(String, String)> = Vec::new(); // (id, content)
+        for (n, _) in &docs {
+            let full = self.root.join(&n.path);
+            let content = std::fs::read_to_string(&full).unwrap_or_default();
+            contents.push((n.id.clone(), content));
+        }
+        let mut count = 0;
+        for (a_id, a_content) in &contents {
+            for (n_b, _) in &docs {
+                if a_id == &n_b.id {
+                    continue;
+                }
+                // B 名称足够长（≥4 字符）才当引用键，防误报
+                if n_b.name.chars().count() < 4 {
+                    continue;
+                }
+                if a_content.contains(&n_b.name) {
+                    self.insert_edge(&SpecEdge {
+                        from: a_id.clone(),
+                        to: n_b.id.clone(),
+                        r#type: "references".into(),
+                        source: Some("auto-derive".into()),
+                    })?;
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
     }
 
     /// 插入边（幂等）

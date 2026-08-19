@@ -80,6 +80,7 @@ fn parse_yaml(dimension: &str, path: &str, content: &str) -> Result<(SpecNode, V
                 name,
                 path: path.into(),
                 parent: Some(doc.id.clone()),
+                spec_type: None,
                 strength,
                 priority,
                 summary,

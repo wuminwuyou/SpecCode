@@ -49,9 +49,10 @@ fn run(args: &[String]) -> Result<()> {
                 let mut idx = SpecIndex::open(&root, &db_path(&root))?;
                 let stats = idx.rebuild()?;
                 let edges = idx.load_graph()?;
+                let derived = idx.derive_edges()?;
                 println!(
-                    "索引重建完成: {} 节点 ({} 文档) / {} 边 (graph.yaml) / {} 错误",
-                    stats.nodes, stats.documents, edges, stats.errors
+                    "索引重建完成: {} 节点 ({} 文档) / {} 边 (graph.yaml) + {} 自动推导 / {} 错误",
+                    stats.nodes, stats.documents, edges, derived, stats.errors
                 );
             } else {
                 println!("用法: spec-library index rebuild <root>");

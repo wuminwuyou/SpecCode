@@ -101,6 +101,12 @@ function SpecNodeCard({ data }: NodeProps) {
         >
           {n.id.split(':').pop()}
         </span>
+        <span
+          className="px-1 rounded"
+          style={{ fontSize: 9, color: dim.color, background: `${dim.color}1f`, border: `1px solid ${dim.color}44` }}
+        >
+          {n.spec_type ?? n.dimension}
+        </span>
         <Star size={12} strokeWidth={2} color={d.selected ? '#FACC15' : THEME.textMuted} />
       </div>
       {/* 第二行：名称 */}

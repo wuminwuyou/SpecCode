@@ -224,6 +224,7 @@ export interface SpecLibraryNode {
   id: string;
   kind: string;
   dimension: string;
+  spec_type?: string | null;
   name: string;
   path: string;
   status?: string | null;

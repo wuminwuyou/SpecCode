@@ -1,3 +1,6 @@
+---
+type: design
+---
 # SpecCode 技术设计文档
 
 > 服务 PRD（SpecCode设计PRD.md）的 MVP 实现。

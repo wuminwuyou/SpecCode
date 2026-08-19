@@ -1,3 +1,6 @@
+---
+type: guide
+---
 # SpecCode CLI 使用文档
 
 > SpecCode 内核/服务层命令行工具。对应《SpecCode 约束层设计与开发.md》（结构逆向、规则校验、规约检索）。

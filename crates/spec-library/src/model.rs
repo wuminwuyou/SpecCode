@@ -12,6 +12,8 @@ pub struct SpecNode {
     pub kind: String,
     /// 六维维度：architecture / operations / product / quality / engineering / nonfunctional
     pub dimension: String,
+    /// 文档类型：algorithm / decision / design / spec / prd / analysis / guide / log（frontmatter type）
+    pub spec_type: Option<String>,
     pub name: String,
     /// 相对规约库根的路径（如 specs/product/login.md）
     pub path: String,
@@ -46,6 +48,7 @@ impl SpecNode {
             id: format!("doc:{dimension}:{}", slug(name)),
             kind: "document".into(),
             dimension: dimension.into(),
+            spec_type: None,
             name: name.into(),
             path: path.into(),
             parent: None,

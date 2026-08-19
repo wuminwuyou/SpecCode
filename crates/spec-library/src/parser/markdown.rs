@@ -54,10 +54,15 @@ pub fn parse(dimension: &str, path: &str, content: &str) -> Result<(SpecNode, Ve
         .get("status")
         .and_then(|v| v.as_str())
         .map(String::from);
+    let spec_type = fm
+        .get("type")
+        .and_then(|v| v.as_str())
+        .map(String::from);
 
     let mut doc = SpecNode::document(dimension, &name, path);
     doc.id = doc_id;
     doc.status = doc_status;
+    doc.spec_type = spec_type.clone();
 
     // 提取子条目：命名 header 当主键（OpenSpec 模式）
     let mut children = Vec::new();
@@ -80,6 +85,7 @@ pub fn parse(dimension: &str, path: &str, content: &str) -> Result<(SpecNode, Ve
                 name: req_name,
                 path: path.into(),
                 parent: Some(doc.id.clone()),
+                spec_type: spec_type.clone(),
                 strength: None,
                 priority: fm
                     .get("priority")
@@ -100,6 +106,7 @@ pub fn parse(dimension: &str, path: &str, content: &str) -> Result<(SpecNode, Ve
                 name: rest.trim().to_string(),
                 path: path.into(),
                 parent: Some(doc.id.clone()),
+                spec_type: spec_type.clone(),
                 strength: None,
                 priority: None,
                 summary: None,

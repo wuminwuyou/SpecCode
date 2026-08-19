@@ -113,12 +113,14 @@ pub async fn rebuild(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
                 Err(e) => return Json(json!({ "success": false, "error": e.to_string() })),
             };
             let edges = idx.load_graph().unwrap_or(0);
+            let derived = idx.derive_edges().unwrap_or(0);
             Json(json!({
                 "success": true,
                 "data": {
                     "nodes": stats.nodes,
                     "documents": stats.documents,
                     "edges": edges,
+                    "derived_edges": derived,
                     "errors": stats.errors
                 }
             }))
