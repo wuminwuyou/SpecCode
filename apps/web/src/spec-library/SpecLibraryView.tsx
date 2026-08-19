@@ -2,7 +2,7 @@
 // 深色工程风 + 分层图布局 + 六维节点类型图例 + 四种关系类型 + 图谱探索（hover/click/dblclick/zoom）
 // 数据：/api/spec-library/graph（文档层）+ documents（子条目数）
 
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import ReactFlow, {
   Background,
   Controls,
@@ -58,25 +58,36 @@ const ICONS: Record<string, typeof Box> = {
 interface FlowNodeData {
   node: SpecLibraryNode
   childCount: number
-  hovered: boolean
-  dimmed: boolean
-  selected: boolean
 }
+
+// ─── 聚焦状态（单一来源：hover / selected 共用，节点自算 dim，避免批量改 rfNodes 导致闪烁循环）───
+interface FocusState {
+  focusId: string | null
+  selectedId: string | null
+  neighbors: Record<string, string[]>
+}
+const FocusCtx = createContext<FocusState>({ focusId: null, selectedId: null, neighbors: {} })
+const useFocus = () => useContext(FocusCtx)
 
 // ─── 节点卡片（设计稿 §十二：ID/名称/版本 三行 + star）───
 
-function SpecNodeCard({ data }: NodeProps) {
+function SpecNodeCard({ data, id }: NodeProps) {
   const d = data as unknown as FlowNodeData
   const n = d.node
+  const { focusId, selectedId, neighbors } = useFocus()
   const dim = DIMENSIONS[n.dimension] ?? DIMENSIONS.engineering
   const Icon = ICONS[dim.icon] ?? FileText
+  const connected = (focusId !== null && (focusId === id || (neighbors[focusId] ?? []).includes(id)))
+  const dimmed = focusId !== null && !connected
+  const hovered = focusId === id && selectedId !== id
+  const selected = selectedId === id
   const base = {
     background: THEME.panel,
     border: `1px solid ${THEME.border}`,
     borderLeft: `3px solid ${dim.color}`,
-    boxShadow: d.hovered ? `0 0 0 1px ${dim.color}66, 0 8px 24px rgba(0,0,0,0.5)` : '0 2px 8px rgba(0,0,0,0.35)',
-    opacity: d.dimmed ? 0.25 : 1,
-    transition: 'opacity 0.15s, box-shadow 0.15s',
+    boxShadow: hovered || selected ? `0 0 0 1px ${dim.color}66, 0 8px 24px rgba(0,0,0,0.5)` : '0 2px 8px rgba(0,0,0,0.35)',
+    opacity: dimmed ? 0.25 : 1,
+    transition: 'opacity 0.12s, box-shadow 0.12s',
     borderRadius: 8,
   }
   return (
@@ -108,7 +119,7 @@ function SpecNodeCard({ data }: NodeProps) {
         >
           {n.spec_type ?? n.dimension}
         </span>
-        <Star size={12} strokeWidth={2} color={d.selected ? '#FACC15' : THEME.textMuted} />
+        <Star size={12} strokeWidth={2} color={selected ? '#FACC15' : THEME.textMuted} />
       </div>
       {/* 第二行：名称 */}
       <div
@@ -178,13 +189,7 @@ function SpecLibraryInner() {
             id: n.id,
             type: 'spec',
             position: { x, y },
-            data: {
-              node: n,
-              childCount: childCounts[n.id] ?? 0,
-              hovered: false,
-              dimmed: false,
-              selected: false,
-            } satisfies FlowNodeData,
+            data: { node: n, childCount: childCounts[n.id] ?? 0 } satisfies FlowNodeData,
           })
         })
       }
@@ -245,13 +250,7 @@ function SpecLibraryInner() {
           id: n.id,
           type: 'spec',
           position: { x: i * (NODE_DIMENSIONS.width + 24) + 30, y: 60 },
-          data: {
-            node: n,
-            childCount: 0,
-            hovered: false,
-            dimmed: false,
-            selected: false,
-          } satisfies FlowNodeData,
+          data: { node: n, childCount: 0 } satisfies FlowNodeData,
         }))
         const edges: Edge[] = sg.edges.map((e, i) => {
           const r = RELATIONS[relationKey(e.type)]
@@ -287,38 +286,35 @@ function SpecLibraryInner() {
     load()
   }, [load])
 
-  // 交互：hover / click → 相邻高亮 + 无关 dim
-  const isNeighbor = useCallback(
-    (a: string, b: string) => {
-      return rfEdges.some((e) => (e.source === a && e.target === b) || (e.source === b && e.target === a))
-    },
-    [rfEdges],
-  )
+  // 交互：单一 focusId（hover 或 selected），节点经 context 自算 dim——不改 rfNodes，杜绝闪烁循环
+  const [focusId, setFocusId] = useState<string | null>(null)
 
-  const onNodeMouseEnter: NodeMouseHandler = useCallback(
-    (_e, node) => {
-      setRfNodes((prev) =>
-        prev.map((n) => ({
-          ...n,
-          data: { ...n.data, hovered: n.id === node.id, dimmed: !isNeighbor(node.id, n.id) && n.id !== node.id },
-        })),
-      )
-    },
-    [isNeighbor],
-  )
+  // 邻居表（node id → 相邻 id 列表）
+  const neighbors = useMemo(() => {
+    const m: Record<string, string[]> = {}
+    for (const e of rfEdges) {
+      ;(m[e.source] ??= []).push(e.target)
+      ;(m[e.target] ??= []).push(e.source)
+    }
+    return m
+  }, [rfEdges])
 
+  const onNodeMouseEnter: NodeMouseHandler = useCallback((_e, node) => {
+    setFocusId(node.id)
+  }, [])
+
+  // hover 离开：清除 focus（selected 由 onNodeClick 单独维护）
   const onNodeMouseLeave = useCallback(() => {
-    setRfNodes((prev) =>
-      prev.map((n) => ({ ...n, data: { ...n.data, hovered: false, dimmed: false, selected: n.id === selectedId } })),
-    )
-  }, [selectedId])
+    setFocusId(null)
+  }, [])
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (_e, node) => {
-      setSelectedId((prev) => (prev === node.id ? null : node.id))
-      setRfNodes((prev) =>
-        prev.map((n) => ({ ...n, data: { ...n.data, selected: n.id === node.id } })),
-      )
+      setSelectedId((prev) => {
+        const next = prev === node.id ? null : node.id
+        setFocusId(next)
+        return next
+      })
     },
     [],
   )
@@ -429,8 +425,9 @@ function SpecLibraryInner() {
         </div>
       )}
 
-      {/* 核心图谱 */}
+      {/* 核心图谱（FocusCtx：节点经 context 自算高亮/dim，单一 focus 来源） */}
       <div className="flex-1 min-h-0">
+        <FocusCtx.Provider value={{ focusId, selectedId, neighbors }}>
         <ReactFlow
           nodes={rfNodes}
           edges={rfEdges}
@@ -458,6 +455,7 @@ function SpecLibraryInner() {
             }}
           />
         </ReactFlow>
+        </FocusCtx.Provider>
       </div>
 
       {/* 边 tooltip */}
