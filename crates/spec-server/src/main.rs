@@ -37,6 +37,7 @@ async fn main() {
         .route("/api/spec-library/documents", axum::routing::get(api::spec_library::documents))
         .route("/api/spec-library/graph", axum::routing::get(api::spec_library::graph))
         .route("/api/spec-library/refs", axum::routing::get(api::spec_library::refs))
+        .route("/api/spec-library/subgraph", axum::routing::get(api::spec_library::subgraph))
         .route("/api/spec-library/sync", axum::routing::post(api::spec_library::sync))
         .route("/api/spec-library/index/rebuild", axum::routing::post(api::spec_library::rebuild))
         .route("/api/layout", axum::routing::get(api::layout::get_layout))

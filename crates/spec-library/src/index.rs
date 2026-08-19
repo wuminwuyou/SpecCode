@@ -348,6 +348,56 @@ impl SpecIndex {
         Ok((docs, edges))
     }
 
+    /// 触及某节点的所有边（双向）
+    pub fn edges_of(&self, id: &str) -> Result<Vec<SpecEdge>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT from_id, to_id, type, source FROM edges WHERE from_id = ?1 OR to_id = ?1")?;
+        let rows = stmt.query_map(params![id], |r| {
+            Ok(SpecEdge {
+                from: r.get(0)?,
+                to: r.get(1)?,
+                r#type: r.get(2)?,
+                source: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// 条目聚焦子图（Bug2 双击下钻）：某文档的条目 + 触及这些条目的边（去重）
+    pub fn subgraph(&self, parent_id: &str) -> Result<(Vec<SpecNode>, Vec<SpecEdge>)> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, kind, dimension, spec_type, name, path, status, strength, priority, parent, summary FROM nodes WHERE parent = ?1",
+        )?;
+        let rows = stmt.query_map(params![parent_id], |r| {
+            Ok(SpecNode {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                dimension: r.get(2)?,
+                spec_type: r.get(3)?,
+                name: r.get(4)?,
+                path: r.get(5)?,
+                status: r.get(6)?,
+                strength: r.get(7)?,
+                priority: r.get(8)?,
+                parent: r.get(9)?,
+                summary: r.get(10)?,
+            })
+        })?;
+        let nodes: Vec<SpecNode> = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+
+        let mut seen = std::collections::HashSet::new();
+        let mut edges = Vec::new();
+        for n in &nodes {
+            for e in self.edges_of(&n.id)? {
+                if seen.insert((e.from.clone(), e.to.clone(), e.r#type.clone())) {
+                    edges.push(e);
+                }
+            }
+        }
+        Ok((nodes, edges))
+    }
+
     /// 影响面（反向边：谁引用了该节点）
     pub fn refs(&self, id: &str) -> Result<Vec<SpecEdge>> {
         let mut stmt =

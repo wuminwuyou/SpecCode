@@ -30,6 +30,7 @@ import 'reactflow/dist/style.css'
 import {
   fetchSpecLibraryGraph,
   fetchSpecLibraryDocuments,
+  fetchSpecLibrarySubgraph,
   rebuildSpecLibraryIndex,
   SpecLibraryNode,
 } from '../api'
@@ -148,6 +149,7 @@ function SpecLibraryInner() {
   const [dimCounts, setDimCounts] = useState<Record<string, number>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [status, setStatus] = useState('加载中…')
+  const [focusedDoc, setFocusedDoc] = useState<SpecLibraryNode | null>(null)
   const [edgeTooltip, setEdgeTooltip] = useState<{
     x: number
     y: number
@@ -234,6 +236,57 @@ function SpecLibraryInner() {
     load()
   }, [load])
 
+  // 双击文档 → 条目聚焦子图（Bug2：从文档打开为条目图）
+  const loadFocused = useCallback(
+    async (doc: SpecLibraryNode) => {
+      try {
+        const sg = await fetchSpecLibrarySubgraph(doc.id)
+        const entries: Node[] = sg.nodes.map((n, i) => ({
+          id: n.id,
+          type: 'spec',
+          position: { x: i * (NODE_DIMENSIONS.width + 24) + 30, y: 60 },
+          data: {
+            node: n,
+            childCount: 0,
+            hovered: false,
+            dimmed: false,
+            selected: false,
+          } satisfies FlowNodeData,
+        }))
+        const edges: Edge[] = sg.edges.map((e, i) => {
+          const r = RELATIONS[relationKey(e.type)]
+          return {
+            id: `fe${i}`,
+            source: e.from,
+            target: e.to,
+            type: 'smoothstep',
+            markerEnd:
+              r.marker === 'arrow'
+                ? { type: MarkerType.ArrowClosed, color: r.color, width: 16, height: 16 }
+                : undefined,
+            style: { stroke: r.color, strokeWidth: 1.4, strokeDasharray: r.strokeDasharray },
+            data: { edgeType: e.type, from: e.from, to: e.to },
+          }
+        })
+        setFocusedDoc(doc)
+        setRfNodes(entries)
+        setRfEdges(edges)
+        setSelectedId(null)
+        setStatus(`条目聚焦：${doc.name}（${entries.length} 条目 · ${edges.length} 关系）`)
+        requestAnimationFrame(() => fitView({ padding: 0.3, duration: 300 }))
+      } catch {
+        setStatus('离线')
+      }
+    },
+    [fitView],
+  )
+
+  // 返回规约图全景
+  const backToOverview = useCallback(() => {
+    setFocusedDoc(null)
+    load()
+  }, [load])
+
   // 交互：hover / click → 相邻高亮 + 无关 dim
   const isNeighbor = useCallback(
     (a: string, b: string) => {
@@ -270,14 +323,20 @@ function SpecLibraryInner() {
     [],
   )
 
-  // 双击 → 打开规约详情（如文件打开）
-  const onNodeDoubleClick: NodeMouseHandler = useCallback((_e, node) => {
-    const n = (node.data as FlowNodeData).node
-    const full = `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}`
-    window.dispatchEvent(
-      new CustomEvent('open-file', { detail: { name: n.name, path: full } }),
-    )
-  }, [])
+  // 双击：文档 → 条目聚焦子图（下钻）；条目 → 打开 md 全文
+  const onNodeDoubleClick: NodeMouseHandler = useCallback(
+    (_e, node) => {
+      const n = (node.data as FlowNodeData).node
+      if (n.kind === 'document') {
+        loadFocused(n)
+        return
+      }
+      // 条目 → 打开所属文档全文
+      const full = `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}`
+      window.dispatchEvent(new CustomEvent('open-file', { detail: { name: n.name, path: full } }))
+    },
+    [loadFocused],
+  )
 
   const onRebuild = async () => {
     const s = await rebuildSpecLibraryIndex()
@@ -349,6 +408,26 @@ function SpecLibraryInner() {
           <RefreshCw size={11} /> 重建索引
         </button>
       </div>
+
+      {/* 聚焦面包屑（双击下钻后显示） */}
+      {focusedDoc && (
+        <div
+          className="flex items-center gap-2 px-4 py-1.5 flex-shrink-0"
+          style={{ fontSize: 12, color: THEME.textSecondary, borderBottom: `1px solid ${THEME.border}` }}
+        >
+          <button
+            onClick={backToOverview}
+            className="px-2 py-0.5 rounded"
+            style={{ border: `1px solid ${THEME.border}`, background: THEME.panel2, color: THEME.textSecondary }}
+          >
+            ← 规约库
+          </button>
+          <span style={{ color: THEME.textMuted }}>规约库 /</span>
+          <span style={{ color: THEME.textPrimary }}>{focusedDoc.name}</span>
+          <span className="flex-1" />
+          <span style={{ fontSize: 11, color: THEME.textMuted }}>双击条目打开全文</span>
+        </div>
+      )}
 
       {/* 核心图谱 */}
       <div className="flex-1 min-h-0">

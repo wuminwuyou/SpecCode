@@ -92,6 +92,24 @@ pub async fn graph(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
     }
 }
 
+/// GET /api/spec-library/subgraph?parent=<doc_id> → 条目聚焦子图（双击下钻）
+pub async fn subgraph(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
+    let parent = match &p.id {
+        Some(i) if !i.is_empty() => i.clone(),
+        _ => return Json(json!({ "success": false, "error": "缺少 id 参数（父文档）" })),
+    };
+    match open(&p) {
+        Ok(idx) => match idx.subgraph(&parent) {
+            Ok((nodes, edges)) => Json(json!({
+                "success": true,
+                "data": { "parent": parent, "nodes": nodes, "edges": edges }
+            })),
+            Err(e) => Json(json!({ "success": false, "error": e.to_string() })),
+        },
+        Err(e) => Json(json!({ "success": false, "error": e })),
+    }
+}
+
 /// GET /api/spec-library/refs?id= → 影响面（反向边）
 pub async fn refs(Query(p): Query<LibParams>) -> Json<serde_json::Value> {
     let id = match &p.id {

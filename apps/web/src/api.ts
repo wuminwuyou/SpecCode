@@ -264,6 +264,18 @@ export async function fetchSpecLibraryDocuments(): Promise<
   return json.data.documents;
 }
 
+/** 条目聚焦子图（双击文档下钻） */
+export async function fetchSpecLibrarySubgraph(parent: string): Promise<{
+  nodes: SpecLibraryNode[];
+  edges: SpecLibraryEdge[];
+}> {
+  const resp = await fetch(`${API_BASE}/spec-library/subgraph?id=${encodeURIComponent(parent)}`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data;
+}
+
 /** 节点检索（壳精确 + FTS5） */
 export async function fetchSpecLibraryNodes(params: {
   dimension?: string;
