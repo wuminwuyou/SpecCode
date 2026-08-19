@@ -7,6 +7,7 @@ members = [
     "crates/spec-llm",
     "crates/spec-server",
     "crates/spec-eval",
+    "crates/spec-library",
 ]
 
 resolver = "2"
@@ -22,6 +23,7 @@ spec-scan = { path = "crates/spec-scan" }
 spec-algo = { path = "crates/spec-algo" }
 spec-algo-llm = { path = "crates/spec-algo-llm" }
 spec-llm = { path = "crates/spec-llm" }
+spec-library = { path = "crates/spec-library" }
 
 # 外部依赖
 serde = { version = "1", features = ["derive"] }
@@ -32,3 +34,4 @@ tree-sitter-rust = "0.23"
 tree-sitter-typescript = "0.23"
 anyhow = "1"
 thiserror = "1"
+rusqlite = { version = "0.31", features = ["bundled"] }

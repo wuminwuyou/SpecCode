@@ -14,6 +14,7 @@ pub mod baseline;
 pub mod exemptions;
 pub mod projects;
 pub mod tree;
+pub mod spec_library;
 
 /// 公共查询参数：arch_path（项目切换，M3 D 决策）——缺省用默认项目
 #[derive(Deserialize)]

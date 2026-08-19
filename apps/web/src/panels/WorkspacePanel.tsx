@@ -8,12 +8,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '../canvas/Canvas'
 import { Editor, OpenedFile } from '../editor/Editor'
 import { RulesPanel } from './RulesPanel'
+import { SpecLibraryView } from '../spec-library/SpecLibraryView'
 import { fetchCheck, CheckResult, fetchTree } from '../api'
 
 const TAB_BAR_H = 36 // 底部面板 tab 栏高度（h-9）——折叠时仅剩此高度
 const EXPAND_H = 280 // 点 tab 展开的默认高度
 
-type ViewTab = { kind: 'canvas' } | { kind: 'file'; path: string }
+type ViewTab = { kind: 'canvas' } | { kind: 'spec-library' } | { kind: 'file'; path: string }
 type BottomTab = 'problems' | 'arch' | 'rules'
 
 // ─── 顶部 editor tab（画布 / 文件，VS Code 式：active 高亮 + × 关闭）───
@@ -278,6 +279,12 @@ export function WorkspacePanel() {
         <EditorTab active={activeTab.kind === 'canvas'} onClick={() => setActiveTab({ kind: 'canvas' })}>
           画布
         </EditorTab>
+        <EditorTab
+          active={activeTab.kind === 'spec-library'}
+          onClick={() => setActiveTab({ kind: 'spec-library' })}
+        >
+          规约库
+        </EditorTab>
         {fileTabs.map((f) => (
           <EditorTab
             key={f.path}
@@ -294,6 +301,8 @@ export function WorkspacePanel() {
       <div className="flex-1 min-h-0">
         {activeTab.kind === 'canvas' ? (
           <Canvas />
+        ) : activeTab.kind === 'spec-library' ? (
+          <SpecLibraryView />
         ) : (
           <Editor key={activeTab.path} file={openedFile} />
         )}

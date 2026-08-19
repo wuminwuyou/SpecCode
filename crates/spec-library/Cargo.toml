@@ -1,0 +1,10 @@
+[package]
+name = "spec-library"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+anyhow = { workspace = true }
+rusqlite = { workspace = true }

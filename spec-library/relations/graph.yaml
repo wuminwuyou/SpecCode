@@ -1,0 +1,3 @@
+# 规约关系边（自动推导 + 人工修正，git 权限控制）
+edges:
+  # - { from: doc:architecture:xxx, to: doc:engineering:yyy, type: references }

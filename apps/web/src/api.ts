@@ -218,6 +218,82 @@ export async function fetchProjects(): Promise<ProjectInfo[]> {
   return json.data.projects;
 }
 
+// ─── 规约库（阶段二，/api/spec-library）───
+
+export interface SpecLibraryNode {
+  id: string;
+  kind: string;
+  dimension: string;
+  name: string;
+  path: string;
+  status?: string | null;
+  strength?: string | null;
+  priority?: string | null;
+  parent?: string | null;
+  summary?: string | null;
+}
+
+export interface SpecLibraryEdge {
+  from: string;
+  to: string;
+  type: string;
+  source?: string | null;
+}
+
+/** 文档层规约图（画布） */
+export async function fetchSpecLibraryGraph(): Promise<{
+  nodes: SpecLibraryNode[];
+  edges: SpecLibraryEdge[];
+}> {
+  const resp = await fetch(`${API_BASE}/spec-library/graph`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data;
+}
+
+/** 文档层节点（两级图）+ 子条目数 */
+export async function fetchSpecLibraryDocuments(): Promise<
+  { node: SpecLibraryNode; child_count: number }[]
+> {
+  const resp = await fetch(`${API_BASE}/spec-library/documents`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data.documents;
+}
+
+/** 节点检索（壳精确 + FTS5） */
+export async function fetchSpecLibraryNodes(params: {
+  dimension?: string;
+  kind?: string;
+  q?: string;
+}): Promise<SpecLibraryNode[]> {
+  const qs = new URLSearchParams();
+  if (params.dimension) qs.set('dimension', params.dimension);
+  if (params.kind) qs.set('kind', params.kind);
+  if (params.q) qs.set('q', params.q);
+  const resp = await fetch(`${API_BASE}/spec-library/nodes?${qs}`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data.nodes;
+}
+
+/** 重建索引 */
+export async function rebuildSpecLibraryIndex(): Promise<{
+  nodes: number;
+  documents: number;
+  edges: number;
+  errors: number;
+}> {
+  const resp = await fetch(`${API_BASE}/spec-library/index/rebuild`, { method: 'POST' });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (!json.success) throw new Error(json.error || 'Unknown error');
+  return json.data;
+}
+
 // ─── M3 资源管理器（/api/tree，VS Code 式左栏：项目全文件目录树）───
 
 export interface TreeNode {
