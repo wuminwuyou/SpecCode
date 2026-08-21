@@ -1,190 +1,137 @@
-//! 规约库 CLI（P1 骨架）——`spec-library <command>`
-//! 命令：init / index rebuild / list / graph / refs
-//! 后续收编为 `speccode spec ...` 子命令（转发）。
+//! 规约库 CLI：
+//!   spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]  建库
+//!   spec-library query <library.db> "<query>" [--top-k N] [--no-thesaurus] [--no-graph]  检索
+//! 对应建库方案 §10（建库）与 §2.7/§11（检索）。
 
-use std::path::PathBuf;
+use spec_library::build::{dimension_summary, edge_summary, run_build, BuildConfig};
+use spec_library::config::QueryConfig;
+use spec_library::retrieve::retrieve;
+use std::path::Path;
 
-use anyhow::Result;
-use spec_library::SpecIndex;
-
-const USAGE: &str = r#"SpecCode 规约库 CLI
-用法:
-  spec-library init <root>                    初始化规约库骨架（幂等）
-  spec-library index rebuild <root>           重建 SQLite 索引
-  spec-library list <root> [--dimension D]    列节点（壳）
-  spec-library graph <root>                   文档层图数据
-  spec-library refs <root> <id>               影响面（反向边）
-  spec-library install <lib> <project> [--frozen]   项目同步规约副本 + lockfile
-  spec-library publish <lib> <name> <version> 规约发布（frontmatter version + git tag）
-
-规约库结构:
-  <root>/specs/<dimension>/*.md|.yaml
-  <root>/relations/graph.yaml
-  <root>/index/snapshot.db  (gitignore)"#;
-
-fn db_path(root: &std::path::Path) -> PathBuf {
-    root.join("index/snapshot.db")
-}
-
-fn main() {
+fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
-        println!("{USAGE}");
+        eprintln!(
+            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph]"
+        );
         std::process::exit(1);
     }
-    if let Err(e) = run(&args) {
-        eprintln!("错误: {:#}", e);
-        std::process::exit(1);
+    match args[1].as_str() {
+        "build" => run_build_cmd(&args[2..]),
+        "query" => run_query_cmd(&args[2..]),
+        other => {
+            eprintln!("未知命令 `{}`。", other);
+            std::process::exit(1);
+        }
     }
 }
 
-fn run(args: &[String]) -> Result<()> {
-    let cmd = &args[1];
-    match cmd.as_str() {
-        "init" => {
-            let root = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            init(&root)?;
-        }
-        "index" => {
-            if args.get(2).map(String::as_str) == Some("rebuild") {
-                let root = PathBuf::from(args.get(3).map(String::as_str).unwrap_or("."));
-                let mut idx = SpecIndex::open(&root, &db_path(&root))?;
-                let stats = idx.rebuild()?;
-                let edges = idx.load_graph()?;
-                let derived = idx.derive_edges()?;
-                println!(
-                    "索引重建完成: {} 节点 ({} 文档) / {} 边 (graph.yaml) + {} 自动推导 / {} 错误",
-                    stats.nodes, stats.documents, edges, derived, stats.errors
-                );
-            } else {
-                println!("用法: spec-library index rebuild <root>");
+fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
+    let mut db: Option<String> = None;
+    let mut query: Option<String> = None;
+    let mut top_k = 10usize;
+    let mut cfg = QueryConfig::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--top-k" => {
+                i += 1;
+                top_k = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(10);
             }
-        }
-        "list" => {
-            let root = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            let dimension = arg_value(args, "--dimension");
-            let idx = SpecIndex::open(&root, &db_path(&root))?;
-            let nodes = idx.query_nodes(dimension.as_deref(), None, None)?;
-            for n in &nodes {
-                println!(
-                    "{} [{}:{}] {}  ({} 条){}",
-                    n.id,
-                    n.dimension,
-                    n.kind,
-                    n.name,
-                    n.summary.as_deref().unwrap_or("").chars().take(30).collect::<String>(),
-                    n.parent.as_deref().map(|_| "").unwrap_or("")
-                );
+            "--no-thesaurus" => cfg.thesaurus = false,
+            "--no-graph" => {
+                cfg.graph_diffusion = false;
+                cfg.multi_signal = false;
             }
-            println!("共 {} 节点", nodes.len());
+            s if db.is_none() => db = Some(s.to_string()),
+            s if query.is_none() => query = Some(s.to_string()),
+            _ => {}
         }
-        "graph" => {
-            let root = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            let idx = SpecIndex::open(&root, &db_path(&root))?;
-            let (docs, edges) = idx.graph()?;
-            for d in &docs {
-                println!("文档节点: {} [{}] {}", d.id, d.dimension, d.name);
-            }
-            for e in &edges {
-                println!("边: {} -{}-> {}", e.from, e.r#type, e.to);
-            }
-        }
-        "refs" => {
-            let root = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            let id = args.get(3).map(String::as_str).unwrap_or("");
-            let idx = SpecIndex::open(&root, &db_path(&root))?;
-            for e in idx.refs(id)? {
-                println!("{} -{}-> {}", e.from, e.r#type, e.to);
-            }
-        }
-        "install" => {
-            let lib = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            let project = PathBuf::from(args.get(3).map(String::as_str).unwrap_or("."));
-            let frozen = args.iter().any(|a| a == "--frozen");
-            let speccode = spec_library::install::project_speccode_dir(&project);
-            let res = spec_library::install(&lib, &speccode, frozen)?;
-            println!(
-                "已同步 {} 份规约到 {}{}",
-                res.installed.len(),
-                speccode.display(),
-                if frozen { "（frozen 锁定）" } else { "" }
-            );
-            for e in &res.installed {
-                println!("  {}@{} → {}", e.name, e.version, e.path);
-            }
-            println!("lockfile: {}/spec.lock.json", speccode.display());
-        }
-        "publish" => {
-            let lib = PathBuf::from(args.get(2).map(String::as_str).unwrap_or("."));
-            let name = args.get(3).map(String::as_str).unwrap_or("");
-            let version = args.get(4).map(String::as_str).unwrap_or("");
-            publish(&lib, name, version)?;
-        }
-        _ => println!("{USAGE}"),
+        i += 1;
     }
-    Ok(())
-}
+    cfg.max_top_k = top_k;
+    let db = db.ok_or_else(|| anyhow::anyhow!("缺少 library.db 路径"))?;
+    let query = query.ok_or_else(|| anyhow::anyhow!("缺少查询文本"))?;
 
-fn arg_value(args: &[String], flag: &str) -> Option<String> {
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == flag {
-            return it.next().cloned();
-        }
-    }
-    None
-}
+    let conn = rusqlite::Connection::open(&db)
+        .map_err(|e| anyhow::anyhow!("无法打开规约库 {}: {}", db, e))?;
+    let (hits, missing, clarify) = retrieve(&conn, &query, &cfg)?;
 
-/// 规约发布：frontmatter 写 version + git tag（简化：写版本号，git tag 提示）
-fn publish(lib: &std::path::Path, name: &str, version: &str) -> Result<()> {
-    // 按名字定位文档
-    let mut idx = SpecIndex::open(lib, &db_path(lib))?;
-    let docs = idx.query_documents()?;
-    let target = docs
-        .iter()
-        .map(|(n, _)| n)
-        .find(|n| n.name == name)
-        .ok_or_else(|| anyhow::anyhow!("规约库中未找到: {}", name))?;
-    let full = lib.join(&target.path);
-    let content = std::fs::read_to_string(&full)?;
-    let new_content = if content.starts_with("---") {
-        // 已有 frontmatter：插入/替换 version
-        if let Some(end) = content.find("\n---") {
-            let fm = &content[4..end]; // 跳过 ---\n
-            let mut lines: Vec<String> = fm.lines().map(String::from).collect();
-            lines.retain(|l| !l.starts_with("version:"));
-            lines.insert(0, format!("version: {version}"));
-            format!("---\n{}\n---\n{}", lines.join("\n"), &content[end + 4..])
-        } else {
-            content
-        }
+    println!("== query: {} ==", query);
+    println!("  missing_terms: {}", if missing.is_empty() { "（无）".into() } else { missing.join("、") });
+    if hits.is_empty() {
+        println!("  无命中");
     } else {
-        format!("---\nversion: {version}\n---\n{content}")
-    };
-    std::fs::write(&full, new_content)?;
-    println!("已发布 {name}@v{version} → {}", full.display());
-    println!("提示：请 `git tag v{version}` 并推送（团队管理，git 权限 + PR review）");
+        println!("  | rank | id | 维度 | 来源 | 名称 |");
+        println!("  |---|---|---|---|---|");
+        for (i, h) in hits.iter().enumerate() {
+            println!(
+                "  | {} | {} | {} | {} | {} |",
+                i + 1,
+                h.id,
+                h.dimension.as_deref().unwrap_or("∅"),
+                h.source,
+                h.name
+            );
+        }
+    }
+    if let Some(c) = clarify {
+        println!();
+        println!("  🔎 澄清（不假定库无此信息）");
+        if !c.missing_terms.is_empty() {
+            println!("    缺失词（词法鸿沟→喂术语库）: {}", c.missing_terms.join("、"));
+        }
+        if !c.close_terms.is_empty() {
+            println!("    相近的库内词（考虑换词）: {}", c.close_terms.join("、"));
+        }
+        if !c.candidates.is_empty() {
+            println!("    部分匹配条目（请指认意图）:");
+            for (id, name, dim) in &c.candidates {
+                println!("      {} · {} · {}", id, dim.as_deref().unwrap_or("∅"), name);
+            }
+        }
+    }
     Ok(())
 }
 
-/// 初始化规约库骨架（幂等，不覆盖已有文件）
-fn init(root: &std::path::Path) -> Result<()> {
-    for dim in [
-        "architecture",
-        "operations",
-        "product",
-        "quality",
-        "engineering",
-        "nonfunctional",
-    ] {
-        std::fs::create_dir_all(root.join("specs").join(dim))?;
+fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
+    let mut folder: Option<String> = None;
+    let mut out: Option<String> = None;
+    let mut min_level = 2u8;
+    let mut chunk_tokens = 512usize;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                i += 1;
+                out = args.get(i).cloned();
+            }
+            "--min-section-level" => {
+                i += 1;
+                min_level = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(2);
+            }
+            "--chunk-tokens" => {
+                i += 1;
+                chunk_tokens = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(512);
+            }
+            s if folder.is_none() => folder = Some(s.to_string()),
+            _ => {}
+        }
+        i += 1;
     }
-    std::fs::create_dir_all(root.join("relations"))?;
-    std::fs::create_dir_all(root.join("index"))?;
-    let graph = root.join("relations/graph.yaml");
-    if !graph.exists() {
-        std::fs::write(&graph, "# 规约关系边（自动推导 + 人工修正，git 权限控制）\nedges:\n")?;
-    }
-    println!("规约库初始化完成: {}", root.display());
+    let folder = folder.ok_or_else(|| anyhow::anyhow!("缺少输入文件夹"))?;
+    let out_dir = out.unwrap_or_else(|| format!("{}_lib", folder.trim_end_matches(['/', '\\'])));
+
+    let cfg = BuildConfig { min_section_level: min_level, chunk_tokens };
+    let (hash, stats) = run_build(Path::new(&folder), &cfg, Path::new(&out_dir))?;
+
+    println!("== 规约库建库完成 ==");
+    println!("  文档 {} · 章节 {} · 节点 {} · 边 {}", stats.docs, stats.sections, stats.nodes, stats.edges);
+    println!("  build_hash: {}", hash);
+    println!("  维度分布: {}", dimension_summary(&stats));
+    println!("  边类型: {}", edge_summary(&stats));
+    println!("  输出: {}/library.db", out_dir);
+    println!("  报告: {}/report.md", out_dir);
+    println!("  归档: {}/specs/<维度>/（规范性）", out_dir);
     Ok(())
 }

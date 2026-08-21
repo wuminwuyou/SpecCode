@@ -1,121 +1,113 @@
-//! 规约库数据模型（《SpecCode 规约库设计.md》§5.2）
-//! 规约 = 稳定 ID + 可判定壳 + 自由核——nodes 存壳，核留在原文件。
+//! 规约库模型：Entry（条目）+ Ref（跨文档引用）。
+//! 对应建库方案 §2 阶段①（壳解析）的确定性数据结构。
 
-use serde::{Deserialize, Serialize};
+/// 跨文档引用（§2.4）：文档级 / 章节级（锚点式、序号提示式）。
+#[derive(Debug, Clone)]
+pub struct Ref {
+    pub doc: String,                 // 目标文档名
+    pub granularity: Granularity,    // Doc | Section
+    pub anchor: Option<String>,      // 章节级·锚点式：目标章节 slug
+    pub number: Option<String>,      // 章节级·序号提示式："3.1"
+    pub hint: Option<String>,        // 章节级·序号提示式："K8s资源限制"
+}
 
-/// 规约节点（壳）：条目或文档
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecNode {
-    /// 稳定 ID（如 `doc:engineering:tech-design` / `product:login:FR-001`）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Granularity {
+    Doc,
+    Section,
+}
+
+/// 规约条目（壳：可判定/检索的结构化单元）。
+#[derive(Debug, Clone)]
+pub struct Entry {
     pub id: String,
-    /// 节点类型：document / module / interface / feature / story / test_case / tech_rule
-    pub kind: String,
-    /// 六维维度：architecture / operations / product / quality / engineering / nonfunctional
-    pub dimension: String,
-    /// 文档类型：algorithm / decision / design / spec / prd / analysis / guide / log（frontmatter type）
-    pub spec_type: Option<String>,
+    pub kind: &'static str,          // "document" | "section"
     pub name: String,
-    /// 相对规约库根的路径（如 specs/product/login.md）
     pub path: String,
-    /// 父文档节点 id（两级图 containment）
-    pub parent: Option<String>,
-    /// 强度（语义型）：MUST / SHOULD / MAY
+    pub dimension: Option<String>,
+    pub summary: String,
+    pub body: String,
+    pub refs: Vec<Ref>,              // 仅文档条目持有（extract_refs 于文档级）
     pub strength: Option<String>,
-    /// 优先级：P1 / P2 / P3
     pub priority: Option<String>,
-    /// 摘要/场景骨架（壳，供 FTS5 检索）
-    pub summary: Option<String>,
-    /// 状态：draft / active / deprecated
-    pub status: Option<String>,
+    pub keywords: String,
+    pub parent: Option<String>,
+    pub confidence: f64,
+    pub classified_by: String,
+    pub line: usize,
+    // 关联性1（§2.1.1，切分结构性副产品）
+    pub level: u8,
+    pub prev: Option<String>,
+    pub next: Option<String>,
+    pub parent_shell: Option<String>,
+    pub prev_shell: Option<String>,
+    pub next_shell: Option<String>,
+    pub anchor: Option<String>,
+    pub children: Vec<Entry>,        // 同父兄弟（文档序，解析期中间结构）
 }
 
-/// ID 规范化：空格/特殊字符 → `-`（供边引用/跨文档寻址）
-pub fn slug(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-}
-
-impl SpecNode {
-    pub fn document(dimension: &str, name: &str, path: &str) -> Self {
-        Self {
-            id: format!("doc:{dimension}:{}", slug(name)),
-            kind: "document".into(),
-            dimension: dimension.into(),
-            spec_type: None,
-            name: name.into(),
-            path: path.into(),
-            parent: None,
+impl Entry {
+    pub fn new_document(id: String, name: String, path: String, summary: String) -> Self {
+        Entry {
+            id,
+            kind: "document",
+            name,
+            path,
+            dimension: None,
+            summary,
+            body: String::new(),
+            refs: Vec::new(),
             strength: None,
             priority: None,
-            summary: None,
-            status: None,
+            keywords: String::new(),
+            parent: None,
+            confidence: 0.0,
+            classified_by: "deterministic".into(),
+            line: 1,
+            level: 1,
+            prev: None,
+            next: None,
+            parent_shell: None,
+            prev_shell: None,
+            next_shell: None,
+            anchor: None,
+            children: Vec::new(),
         }
     }
-}
 
-/// 规约边（关系）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecEdge {
-    pub from: String,
-    pub to: String,
-    /// depends_on / references / implements / related
-    pub r#type: String,
-    /// 来源（relations/graph.yaml 或自动推导）
-    pub source: Option<String>,
-}
-
-/// 文档级版本快照（§3.3，每规约 semver）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecVersion {
-    pub doc_id: String,
-    pub version: String,
-    /// 该版本下节点内容 hash 快照（JSON: node_id → hash）
-    pub snapshot: String,
-}
-
-/// 条目级变更记录（§3.9 delta 定稿追溯）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecDelta {
-    pub node_id: String,
-    /// ADDED / MODIFIED / REMOVED
-    pub op: String,
-    pub at: String,
-    pub reason: Option<String>,
-}
-
-/// 同指条目（§3.9 别名表）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecAlias {
-    pub entry_id: String,
-    pub alias_of: String,
-    pub confidence: f64,
-    pub reason: Option<String>,
-}
-
-/// 语义冲突（§3.9 冲突队列）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpecConflict {
-    pub entry_a: String,
-    pub entry_b: String,
-    /// pending / resolved / dismissed
-    pub status: String,
-    /// 矛盾信号类型：数值 / 强度 / 枚举 / 方向
-    pub signal: String,
-    pub rationale: Option<String>,
-}
-
-/// 索引重建统计
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct IndexStats {
-    pub nodes: usize,
-    pub edges: usize,
-    pub documents: usize,
-    pub errors: usize,
+    pub fn new_section(
+        id: String,
+        name: String,
+        path: String,
+        parent: String,
+        line: usize,
+        level: u8,
+        anchor: String,
+    ) -> Self {
+        Entry {
+            id,
+            kind: "section",
+            name,
+            path,
+            dimension: None,
+            summary: String::new(),
+            body: String::new(),
+            refs: Vec::new(),
+            strength: None,
+            priority: None,
+            keywords: String::new(),
+            parent: Some(parent),
+            confidence: 0.0,
+            classified_by: "deterministic".into(),
+            line,
+            level,
+            prev: None,
+            next: None,
+            parent_shell: None,
+            prev_shell: None,
+            next_shell: None,
+            anchor: Some(anchor),
+            children: Vec::new(),
+        }
+    }
 }

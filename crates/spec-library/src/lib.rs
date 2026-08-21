@@ -1,11 +1,16 @@
-//! SpecCode 规约库（阶段二）——《SpecCode 规约库设计.md》
-//! 独立于项目的规约存储/索引/共享层：文件系统 + SQLite 薄索引（壳）+ 两级图 + 三通道检索。
+//! spec-library：规约库建库（对应建库方案契约，2026-08-22 从零重建）。
+//!
+//! 管线：discover → parse_markdown（切分+关联性1）→ classify（六维）→ discover_edges（关联性2+hint）
+//!       → build_index（library.db + FTS5 + build_hash）→ report.md。
+//! 规约库本体 = git 仓库文件（真源）；library.db 是派生索引（git 跟踪，可确定性重建）。
 
+pub mod build;
+pub mod classify;
+pub mod config;
+pub mod edges;
 pub mod index;
-pub mod install;
 pub mod model;
-pub mod parser;
-
-pub use index::SpecIndex;
-pub use install::{install, InstallResult, LockEntry, ProjectRefs, SpecRef};
-pub use model::*;
+pub mod parse;
+pub mod retrieve;
+pub mod text;
+pub mod thesaurus;
