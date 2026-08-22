@@ -984,16 +984,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "spec-eval"
+name = "spec-harness"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
- "serde_yaml",
- "spec-algo",
  "spec-domain",
+ "spec-library",
+ "spec-llm",
  "spec-scan",
 ]
 

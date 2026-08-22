@@ -1,13 +1,17 @@
 [workspace]
+# 内核结构（视图 B：主线完善 / 架构内核未完善，2026-08-22）
+# 主线（完善）：crates/core/* —— spec-library · spec-harness · spec-server · spec-scan · spec-llm
+# 架构内核（未完善未推广）：crates/arch/* —— spec-domain · spec-algo · spec-algo-llm
+# spec-eval 已移除（2026-08-22，转 Python 脚本，架构恢复评估 = 技术探索非正式）
 members = [
-    "crates/spec-domain",
-    "crates/spec-scan",
-    "crates/spec-algo",
-    "crates/spec-algo-llm",
-    "crates/spec-llm",
-    "crates/spec-server",
-    "crates/spec-eval",
-    "crates/spec-library",
+    "crates/core/spec-library",
+    "crates/core/spec-harness",
+    "crates/core/spec-server",
+    "crates/core/spec-scan",
+    "crates/core/spec-llm",
+    "crates/arch/spec-domain",
+    "crates/arch/spec-algo",
+    "crates/arch/spec-algo-llm",
 ]
 
 resolver = "2"
@@ -18,12 +22,12 @@ version = "0.1.0"
 
 [workspace.dependencies]
 # 内部 crate
-spec-domain = { path = "crates/spec-domain" }
-spec-scan = { path = "crates/spec-scan" }
-spec-algo = { path = "crates/spec-algo" }
-spec-algo-llm = { path = "crates/spec-algo-llm" }
-spec-llm = { path = "crates/spec-llm" }
-spec-library = { path = "crates/spec-library" }
+spec-domain = { path = "crates/arch/spec-domain" }
+spec-scan = { path = "crates/core/spec-scan" }
+spec-algo = { path = "crates/arch/spec-algo" }
+spec-algo-llm = { path = "crates/arch/spec-algo-llm" }
+spec-llm = { path = "crates/core/spec-llm" }
+spec-library = { path = "crates/core/spec-library" }
 
 # 外部依赖
 serde = { version = "1", features = ["derive"] }
