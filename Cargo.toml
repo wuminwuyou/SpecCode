@@ -6,6 +6,7 @@
 members = [
     "crates/core/spec-library",
     "crates/core/spec-harness",
+    "crates/core/spec-tui",
     "crates/core/spec-server",
     "crates/core/spec-scan",
     "crates/core/spec-llm",
@@ -28,6 +29,7 @@ spec-algo = { path = "crates/arch/spec-algo" }
 spec-algo-llm = { path = "crates/arch/spec-algo-llm" }
 spec-llm = { path = "crates/core/spec-llm" }
 spec-library = { path = "crates/core/spec-library" }
+spec-harness = { path = "crates/core/spec-harness" }
 
 # 外部依赖
 serde = { version = "1", features = ["derive"] }

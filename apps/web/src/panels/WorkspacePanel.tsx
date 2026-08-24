@@ -7,13 +7,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Editor, OpenedFile } from '../editor/Editor'
 import { RulesPanel } from './RulesPanel'
+import { Canvas } from '../canvas/Canvas'
 import { SpecLibraryView } from '../spec-library/SpecLibraryView'
-import { fetchCheck, CheckResult, fetchTree } from '../api'
+// 规约库 tab（2026-08-23 重启用）：后端 /api/spec-library/* 已按新 library.db 重实现（读活跃项目 .speccode/library.db）
+import { fetchCheck, CheckResult, fetchTree, hasActiveProject, currentArchPath } from '../api'
 
 const TAB_BAR_H = 36 // 底部面板 tab 栏高度（h-9）——折叠时仅剩此高度
 const EXPAND_H = 280 // 点 tab 展开的默认高度
 
-type ViewTab = { kind: 'spec-library' } | { kind: 'file'; path: string }
+type ViewTab = { kind: 'canvas' } | { kind: 'spec-library' } | { kind: 'file'; path: string }
 type BottomTab = 'problems' | 'arch' | 'rules'
 
 // ─── 顶部 editor tab（画布 / 文件，VS Code 式：active 高亮 + × 关闭）───
@@ -60,6 +62,10 @@ function ArchEditor() {
   const [arch, setArch] = useState<OpenedFile | null>(null)
   useEffect(() => {
     const load = async () => {
+      if (!hasActiveProject()) {
+        setArch(null)
+        return
+      }
       try {
         const t = await fetchTree()
         setArch({ path: t.arch_path, name: 'architecture.yaml' })
@@ -133,6 +139,11 @@ function BottomPanel({
 
   useEffect(() => {
     const load = async () => {
+      if (!hasActiveProject()) {
+        // 默认无项目：不加载 SpecCode 的校验结果（问题 tab 显示空）
+        setCheck(null)
+        return
+      }
       try {
         setCheck(await fetchCheck())
       } catch {
@@ -196,7 +207,7 @@ function BottomPanel({
 
 export function WorkspacePanel() {
   const [fileTabs, setFileTabs] = useState<OpenedFile[]>([])
-  const [activeTab, setActiveTab] = useState<ViewTab>({ kind: 'spec-library' })
+  const [activeTab, setActiveTab] = useState<ViewTab>({ kind: 'canvas' })
   const [bottomTab, setBottomTab] = useState<BottomTab>('problems')
   const [panelH, setPanelH] = useState(TAB_BAR_H) // 默认折叠（仅 tab 栏）
   const containerRef = useRef<HTMLDivElement>(null)
@@ -217,7 +228,8 @@ export function WorkspacePanel() {
     }
     const onProjectChanged = () => {
       setFileTabs([])
-      setActiveTab({ kind: 'spec-library' })
+      // 无架构项目（智影随行）：默认显示规约库图；有架构 → 架构画布
+      setActiveTab({ kind: currentArchPath ? 'canvas' : 'spec-library' })
       setBottomTab('problems')
       setPanelH(TAB_BAR_H)
     }
@@ -232,7 +244,7 @@ export function WorkspacePanel() {
   const closeFile = useCallback(
     (path: string) => {
       setFileTabs((prev) => prev.filter((t) => t.path !== path))
-      if (activeTab.kind === 'file' && activeTab.path === path) setActiveTab({ kind: 'spec-library' })
+      if (activeTab.kind === 'file' && activeTab.path === path) setActiveTab({ kind: 'canvas' })
     },
     [activeTab],
   )
@@ -273,7 +285,7 @@ export function WorkspacePanel() {
 
   return (
     <div ref={containerRef} className="flex-1 flex flex-col min-w-0">
-      {/* 顶部 tab 栏：画布 + 文件树打开的文件 */}
+      {/* 顶部 tab 栏：规约库 + 文件树打开的文件（默认视图 = 架构画布 Canvas） */}
       <div className="h-[42px] flex items-stretch bg-sc-elevated border-b border-sc-border flex-shrink-0 overflow-x-auto">
         <EditorTab
           active={activeTab.kind === 'spec-library'}
@@ -293,10 +305,12 @@ export function WorkspacePanel() {
         ))}
       </div>
 
-      {/* 中部：画布 / 文件编辑器 */}
+      {/* 中部：规约库图 / 架构画布 / 文件编辑器 */}
       <div className="flex-1 min-h-0">
         {activeTab.kind === 'spec-library' ? (
           <SpecLibraryView />
+        ) : activeTab.kind === 'canvas' ? (
+          <Canvas />
         ) : (
           <Editor key={activeTab.path} file={openedFile} />
         )}

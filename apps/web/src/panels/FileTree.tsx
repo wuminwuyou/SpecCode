@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Tree, NodeRendererProps } from 'react-arborist'
-import { fetchTree, TreeNode } from '../api'
+import { fetchTree, hasActiveProject, TreeNode } from '../api'
 
 // ─── 内联 SVG 图标（Lucide，线性 1.5，设计稿 §32）───
 
@@ -142,6 +142,13 @@ export function FileTree() {
   }, [])
 
   const loadTree = useCallback(async () => {
+    if (!hasActiveProject()) {
+      // 默认无项目：不加载 SpecCode
+      setProject('')
+      setDir('')
+      setRoot([])
+      return
+    }
     try {
       const t = await fetchTree()
       setProject(t.project)
@@ -180,6 +187,13 @@ export function FileTree() {
       </div>
       {/* Tree 容器：flex-1 min-h-0 + 实测尺寸传给 Tree（react-arborist 填充剩余空间） */}
       <div ref={containerRef} className="flex-1 min-h-0" style={{ position: 'relative' }}>
+        {!hasActiveProject() && (
+          <div className="p-3 text-[11px] text-sc-muted">
+            📂 未打开项目
+            <br />
+            点击顶部「打开文件夹」选择项目
+          </div>
+        )}
         {dims.height > 0 && root.length > 0 && (
           <Tree
             data={root}

@@ -28,11 +28,18 @@ async fn main() {
         .route("/api/exemptions", axum::routing::get(api::exemptions::get_exemptions))
         .route("/api/exemptions", axum::routing::put(api::exemptions::save_exemptions))
         .route("/api/projects", axum::routing::get(api::projects::projects))
+        .route("/api/project/open", axum::routing::post(api::projects::open))
+        .route("/api/spec-library/graph", axum::routing::get(api::spec_library::graph))
+        .route("/api/spec-library/documents", axum::routing::get(api::spec_library::documents))
+        .route("/api/spec-library/subgraph", axum::routing::get(api::spec_library::subgraph))
+        .route("/api/spec-library/nodes", axum::routing::get(api::spec_library::nodes))
         .route("/api/tree", axum::routing::get(api::tree::tree))
         .route("/api/check", axum::routing::post(api::check::check))
         .route("/api/baseline", axum::routing::post(api::baseline::create_baseline))
         .route("/api/rebase", axum::routing::post(api::baseline::rebase))
         .route("/api/guard", axum::routing::get(api::guard::query))
+        .route("/api/harness/run", axum::routing::post(api::harness::run))
+        .route("/api/harness/stream", axum::routing::post(api::harness::stream))
         // /api/spec-library/* 路由已移除（2026-08-22）：旧 spec-library API（P3 规约图）引用已删旧 crate，
         // 且前端已暂停跟进；治理控制台重建时按新 library.db 重新实现
         .route("/api/layout", axum::routing::get(api::layout::get_layout))

@@ -182,6 +182,16 @@ export function Canvas() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
 
   const loadAll = useCallback(async () => {
+    if (!api.hasActiveProject()) {
+      // 默认无项目：不加载 SpecCode，显示占位
+      setLoading(false)
+      setLayout(null)
+      setCheck(null)
+      setApiAvailable(true)
+      setNodes([])
+      setEdges([])
+      return
+    }
     setLoading(true)
     try {
       const [l, c] = await Promise.all([api.fetchLayout(), api.fetchCheck()])
@@ -332,6 +342,18 @@ export function Canvas() {
         <div style={styles.spinner} />
         <div style={{ marginTop: 16, color: '#64748b', fontSize: 16 }}>
           Loading architecture layout...
+        </div>
+      </div>
+    )
+  }
+
+  if (!api.hasActiveProject()) {
+    return (
+      <div style={styles.centerScreen}>
+        <div style={{ fontSize: 28, marginBottom: 12 }}>📂</div>
+        <div style={{ color: '#94a3b8', fontSize: 16 }}>未打开项目</div>
+        <div style={{ color: '#64748b', fontSize: 13, marginTop: 8 }}>
+          点击顶部「打开文件夹」选择项目（含 .speccode 规约库）后，架构画布在此显示
         </div>
       </div>
     )

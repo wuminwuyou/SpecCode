@@ -14,21 +14,38 @@ pub mod baseline;
 pub mod exemptions;
 pub mod projects;
 pub mod tree;
-// spec_library 模块已移除（2026-08-22）：引用旧 spec-library crate 的 SpecIndex/install（已删）。
-// 新 spec-library 为 CLI 式（build/query）；治理控制台重建时按新 DB 重新实现 /api/spec-library。
+pub mod harness;
+pub mod spec_library;
 
-/// 公共查询参数：arch_path（项目切换，M3 D 决策）——缺省用默认项目
+/// 公共查询参数：arch_path（项目切换，M3 D 决策）——缺省用默认项目；project=项目文件夹（无架构项目用）
 #[derive(Deserialize)]
 pub struct SpecParams {
     #[serde(default)]
     pub arch_path: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
-/// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/spec-server）
+/// project 参数 → 项目文件夹（相对 ArchitectPilot 根或绝对）；无 project 返回 None
+pub fn project_dir_from(project: Option<&str>) -> Option<PathBuf> {
+    let root = root();
+    project
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let p = Path::new(s);
+            if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                root.join(s)
+            }
+        })
+}
+
+/// ArchitectPilot 根（crate 位于 ArchitectPilot/SpecCode/crates/core/spec-server → nth(4)）
 pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
-        .nth(3)
+        .nth(4)
         .unwrap()
         .to_path_buf()
 }

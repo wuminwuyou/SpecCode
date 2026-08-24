@@ -9,6 +9,21 @@ use anyhow::Result;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 
+/// 噪音节检测：变更记录/变更历史/更新记录/修订记录/changelog 等低信息量节。
+/// 这类节几乎不含实质规范内容，检索时降权，避免 Q&A 命中霸榜。
+pub fn is_noise_section(name: &str) -> bool {
+    let n = name.to_lowercase();
+    for kw in [
+        "变更记录", "变更历史", "更新记录", "修订记录", "变更日志", "版本历史",
+        "changelog", "change log", "changes", "修订历史",
+    ] {
+        if n.contains(kw) {
+            return true;
+        }
+    }
+    false
+}
+
 #[derive(Debug, Clone)]
 pub struct Hit {
     pub id: String,
@@ -157,6 +172,7 @@ fn multi_signal_seed(
     query: &str,
     limit: usize,
     max_per_doc: usize,
+    noise_penalty: f64,
 ) -> Vec<i64> {
     let phrases = query_phrases(query, 2);
     let norm_q = query_phrases(query, 1).join(" ");
@@ -190,6 +206,12 @@ fn multi_signal_seed(
             + content_phrase_occ as f64 * 20.0
             + title_token as f64 * 5.0
             + content_token as f64;
+        // 噪音节降权：变更记录等低信息节不抢占实质内容节
+        let score = if is_noise_section(&e.name) {
+            score * noise_penalty
+        } else {
+            score
+        };
         scored.push((e.id.clone(), score));
     }
     scored.sort_by(|a, b| {
@@ -504,7 +526,7 @@ pub fn retrieve(conn: &Connection, query: &str, cfg: &QueryConfig) -> Result<(Ve
     if cfg.graph_diffusion && !ranked.is_empty() {
         let sections = load_sections(conn);
         let seeds = if cfg.multi_signal && !sections.is_empty() {
-            multi_signal_seed(conn, &sections, &toks, query, cfg.graph_seed_n, cfg.seed_max_per_doc)
+            multi_signal_seed(conn, &sections, &toks, query, cfg.graph_seed_n, cfg.seed_max_per_doc, cfg.noise_penalty)
         } else {
             ranked.iter().take(cfg.graph_seed_n).copied().collect()
         };
@@ -522,6 +544,20 @@ pub fn retrieve(conn: &Connection, query: &str, cfg: &QueryConfig) -> Result<(Ve
         if let Some(h) = node_hit(conn, rid, src) {
             hits.push(h);
         }
+    }
+    // 噪音节降权：变更记录等稳定排到实质内容节之后（保序——不改变相对顺序）
+    if hits.iter().any(|h| is_noise_section(&h.name)) {
+        let mut substantive: Vec<Hit> = Vec::new();
+        let mut noise: Vec<Hit> = Vec::new();
+        for h in hits {
+            if is_noise_section(&h.name) {
+                noise.push(h);
+            } else {
+                substantive.push(h);
+            }
+        }
+        substantive.extend(noise);
+        hits = substantive;
     }
     // missing + 澄清
     let vocab = vocab_terms(conn);

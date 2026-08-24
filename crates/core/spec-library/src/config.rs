@@ -15,6 +15,7 @@ pub struct QueryConfig {
     pub k_internal: usize,    // 图融合内部 base 尺寸（固定 10，与显示 k 解耦——避免改 k 改变算法）
     pub and_min_pool: usize,
     pub fts_weights: (f64, f64, f64, f64),
+    pub noise_penalty: f64,   // 噪音节（变更记录/变更历史/changelog 等）降权系数（<1 降权）
 }
 
 impl Default for QueryConfig {
@@ -34,6 +35,7 @@ impl Default for QueryConfig {
             k_internal: 10,
             and_min_pool: 5,
             fts_weights: (5.0, 3.0, 2.0, 1.0),
+            noise_penalty: 0.1, // 变更记录等噪音节 × 0.1（命中实质内容节优先）
         }
     }
 }

@@ -73,9 +73,16 @@ fn scan_dir(dir: &std::path::Path, out: &mut Vec<Value>, depth: usize, max_depth
 }
 
 pub async fn tree(Query(q): Query<SpecParams>) -> Json<Value> {
-    let arch_path = api::resolve_arch_path(q.arch_path);
-    let project_dir = api::project_dir_of(&arch_path);
-    let project = api::project_id_of(&arch_path);
+    // project 参数优先（无架构项目/智影随行）；否则 arch_path 推导
+    let arch_path = api::resolve_arch_path(q.arch_path.clone());
+    let project_dir = match api::project_dir_from(q.project.as_deref()) {
+        Some(d) => d,
+        None => api::project_dir_of(&arch_path),
+    };
+    let project = project_dir
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".into());
     let mut root = Vec::new();
     scan_dir(&project_dir, &mut root, 0, 4);
     Json(json!({

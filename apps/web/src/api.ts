@@ -16,10 +16,32 @@ export function setCurrentArchPath(p: string | undefined) {
 const archQuery = () =>
   currentArchPath ? `?arch_path=${encodeURIComponent(currentArchPath)}` : '';
 
+// ─── 当前项目文件夹（打开文件夹后，规约库/文件树按此定位）───
+export let currentProjectPath: string | undefined;
+
+export function setCurrentProjectPath(p: string | undefined) {
+  currentProjectPath = p;
+}
+
+/** 是否有打开的项目（文件夹或架构）——默认无项目，未打开前树/画布显示占位 */
+export const hasActiveProject = () => !!(currentProjectPath || currentArchPath);
+
+const projectQuery = () =>
+  currentProjectPath ? `?project=${encodeURIComponent(currentProjectPath)}` : '';
+
+// 树/图/校验查询：project（打开文件夹）优先 + arch_path
+const treeQuery = () => {
+  const p = new URLSearchParams()
+  if (currentProjectPath) p.set('project', currentProjectPath)
+  if (currentArchPath) p.set('arch_path', currentArchPath)
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
 // ─── 布局 / 校验 ───
 
 export async function fetchLayout(): Promise<LayoutFile> {
-  const resp = await fetch(`${API_BASE}/layout${archQuery()}`);
+  const resp = await fetch(`${API_BASE}/layout${treeQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -78,7 +100,7 @@ export interface CheckResult {
 
 /** 规约级校验（arch_path 项目切换） */
 export async function fetchCheck(): Promise<CheckResult> {
-  const resp = await fetch(`${API_BASE}/check${archQuery()}`, { method: 'POST' });
+  const resp = await fetch(`${API_BASE}/check${treeQuery()}`, { method: 'POST' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -113,6 +135,7 @@ export interface FileData {
 
 const fileQuery = (path?: string) => {
   const params = new URLSearchParams();
+  if (currentProjectPath) params.set('project', currentProjectPath);
   if (currentArchPath) params.set('arch_path', currentArchPath);
   if (path) params.set('path', path);
   const s = params.toString();
@@ -246,7 +269,7 @@ export async function fetchSpecLibraryGraph(): Promise<{
   nodes: SpecLibraryNode[];
   edges: SpecLibraryEdge[];
 }> {
-  const resp = await fetch(`${API_BASE}/spec-library/graph`);
+  const resp = await fetch(`${API_BASE}/spec-library/graph${projectQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -257,7 +280,7 @@ export async function fetchSpecLibraryGraph(): Promise<{
 export async function fetchSpecLibraryDocuments(): Promise<
   { node: SpecLibraryNode; child_count: number }[]
 > {
-  const resp = await fetch(`${API_BASE}/spec-library/documents`);
+  const resp = await fetch(`${API_BASE}/spec-library/documents${projectQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -269,7 +292,7 @@ export async function fetchSpecLibrarySubgraph(parent: string): Promise<{
   nodes: SpecLibraryNode[];
   edges: SpecLibraryEdge[];
 }> {
-  const resp = await fetch(`${API_BASE}/spec-library/subgraph?id=${encodeURIComponent(parent)}`);
+  const resp = await fetch(`${API_BASE}/spec-library/subgraph?id=${encodeURIComponent(parent)}${projectQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -286,7 +309,7 @@ export async function fetchSpecLibraryNodes(params: {
   if (params.dimension) qs.set('dimension', params.dimension);
   if (params.kind) qs.set('kind', params.kind);
   if (params.q) qs.set('q', params.q);
-  const resp = await fetch(`${API_BASE}/spec-library/nodes?${qs}`);
+  const resp = await fetch(`${API_BASE}/spec-library/nodes?${qs}${projectQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
@@ -322,9 +345,113 @@ export async function fetchTree(): Promise<{
   arch_path: string;
   root: TreeNode[];
 }> {
-  const resp = await fetch(`${API_BASE}/tree${archQuery()}`);
+  const resp = await fetch(`${API_BASE}/tree${treeQuery()}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!json.success) throw new Error(json.error || 'Unknown error');
   return json.data;
+}
+
+// ─── Agent Harness（A2 事件流，Agent 面板集成验证）───
+
+export type HarnessEvent = {
+  type: string
+  [k: string]: unknown
+}
+
+export type HarnessRunResult = {
+  events: HarnessEvent[]
+  summary: {
+    turns: number
+    blocked: number
+    written: number
+    teach_count: number
+    plan_accepted: boolean
+    exempt_count: number
+    elapsed_ms: number
+    token_in?: number
+    token_out?: number
+    token_total?: number
+    token_steps?: number
+  }
+}
+
+export async function runHarness(task: string): Promise<HarnessRunResult> {
+  // 单一源：Agent 与中间栏规约库同用打开项目的 .speccode/library.db（无项目时后端回退默认）
+  const resp = await fetch(`${API_BASE}/harness/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ task, project: currentProjectPath }),
+  })
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+  const json = await resp.json()
+  if (!json.success) throw new Error(json.error || 'Unknown error')
+  return { events: json.events, summary: json.summary }
+}
+
+/** A2 事件流（SSE）：实时消费 harness 事件，直到 summary 结束。
+ *  onEvent 每收到一个事件调用一次；返回 { events, summary }（供状态展示）。 */
+export async function streamHarness(
+  task: string,
+  onEvent: (ev: HarnessEvent) => void,
+): Promise<HarnessRunResult> {
+  const resp = await fetch(`${API_BASE}/harness/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ task, project: currentProjectPath }),
+  })
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+  if (!resp.body) throw new Error('无响应体')
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  const events: HarnessEvent[] = []
+  let summary: HarnessRunResult['summary'] | null = null
+  let buf = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    // SSE 帧以空行分隔；行前缀 "data: "
+    let idx: number
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const frame = buf.slice(0, idx)
+      buf = buf.slice(idx + 2)
+      const line = frame.split('\n').find((l) => l.startsWith('data:'))
+      if (!line) continue
+      try {
+        const ev = JSON.parse(line.slice(5).trim())
+        if (ev.type === 'summary') {
+          summary = ev.summary
+        } else {
+          events.push(ev)
+          onEvent(ev)
+        }
+      } catch {
+        // 忽略畸形帧
+      }
+    }
+  }
+  if (!summary) throw new Error('流提前结束（未收到 summary）')
+  return { events, summary }
+}
+
+// ─── 打开文件夹（选择打开 + 自动查找规约库）───
+
+export type OpenProjectResult = {
+  name: string
+  path: string
+  arch_path: string
+  library_found: boolean
+}
+
+export async function openProject(arg: { path?: string; name?: string }): Promise<OpenProjectResult> {
+  const resp = await fetch(`${API_BASE}/project/open`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(arg),
+  })
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+  const json = await resp.json()
+  if (!json.success) throw new Error(json.error || 'Unknown error')
+  return json.data
 }

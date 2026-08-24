@@ -33,6 +33,8 @@ import {
   fetchSpecLibrarySubgraph,
   rebuildSpecLibraryIndex,
   SpecLibraryNode,
+  hasActiveProject,
+  currentProjectPath,
 } from '../api'
 import {
   DIMENSIONS,
@@ -199,6 +201,15 @@ function SpecLibraryInner() {
   )
 
   const load = useCallback(async () => {
+    if (!hasActiveProject()) {
+      // 默认无项目：不加载 SpecCode 的规约库
+      setRfNodes([])
+      setRfEdges([])
+      setDimCounts({})
+      setFocusedDoc(null)
+      setStatus('未打开项目')
+      return
+    }
     try {
       const [g, docs] = await Promise.all([fetchSpecLibraryGraph(), fetchSpecLibraryDocuments()])
       const counts: Record<string, number> = {}
@@ -239,6 +250,9 @@ function SpecLibraryInner() {
 
   useEffect(() => {
     load()
+    const onChanged = () => load()
+    window.addEventListener('project-changed', onChanged)
+    return () => window.removeEventListener('project-changed', onChanged)
   }, [load])
 
   // 双击文档 → 条目聚焦子图（Bug2：从文档打开为条目图）
@@ -327,8 +341,12 @@ function SpecLibraryInner() {
         loadFocused(n)
         return
       }
-      // 条目 → 打开所属文档全文
-      const full = `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}`
+      // 条目 → 打开所属文档全文（path 相对项目根 → 拼当前项目绝对路径）
+      // library.db 的 path 形如 `规约库测试数据集-智影随行\xxx.md`，去掉项目前缀后拼 currentProjectPath
+      const rel = n.path.replace(/\\/g, '/').replace(/^[^/]+\//, '')
+      const full = currentProjectPath
+        ? `${currentProjectPath}/${rel}`
+        : `C:/Users/wumingwuyou/Desktop/ArchitectPilot/SpecCode/spec-library/${n.path}`
       window.dispatchEvent(new CustomEvent('open-file', { detail: { name: n.name, path: full } }))
     },
     [loadFocused],

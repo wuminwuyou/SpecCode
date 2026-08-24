@@ -2,28 +2,50 @@
 // TopBar + Explorer(19%) + Workspace(61%) + Agent(20%) + StatusBar
 // 三栏布局：Explorer / Agent 可拖拽调宽，Workspace 自动填充
 
-import { useEffect, useState } from 'react'
-import { fetchProjects, setCurrentArchPath, currentArchPath, ProjectInfo } from './api'
+import { useRef, useState } from 'react'
+import {
+  setCurrentArchPath,
+  currentArchPath,
+  openProject,
+  setCurrentProjectPath,
+} from './api'
 import { ExplorerPanel } from './panels/ExplorerPanel'
 import { WorkspacePanel } from './panels/WorkspacePanel'
 import { AgentPanel } from './panels/AgentPanel'
 
 export default function App() {
-  const [projects, setProjects] = useState<ProjectInfo[]>([])
-  const [active, setActive] = useState<string | undefined>(currentArchPath)
+  const [, setActive] = useState<string | undefined>(currentArchPath)
+  const [openName, setOpenName] = useState<string | null>(null)
+  const [openErr, setOpenErr] = useState<string | null>(null)
   const [explorerW, setExplorerW] = useState(270)
   const [agentW, setAgentW] = useState(295)
+  const dirInput = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    fetchProjects()
-      .then(setProjects)
-      .catch(() => {})
-  }, [])
-
-  const switchProject = (p: ProjectInfo) => {
-    setCurrentArchPath(p.arch_path)
-    setActive(p.arch_path)
-    window.dispatchEvent(new CustomEvent('project-changed', { detail: { archPath: p.arch_path } }))
+  const openFolder = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setOpenErr(null)
+    // webkitdirectory：第一个文件的 webkitRelativePath 顶层段 = 所选文件夹名
+    const first = files[0]
+    const rel = first.webkitRelativePath || ''
+    const folderName = rel.split('/')[0]
+    if (!folderName) return
+    try {
+      const r = await openProject({ name: folderName })
+      setOpenName(r.name)
+      setCurrentProjectPath(r.path)
+      if (r.arch_path) {
+        setCurrentArchPath(r.arch_path)
+        setActive(r.arch_path)
+      }
+      window.dispatchEvent(
+        new CustomEvent('project-changed', {
+          detail: { projectPath: r.path, archPath: r.arch_path, libraryFound: r.library_found },
+        }),
+      )
+    } catch (e) {
+      setOpenErr(String(e))
+    }
+    if (dirInput.current) dirInput.current.value = ''
   }
 
   return (
@@ -31,22 +53,27 @@ export default function App() {
       {/* TopBar（§6，44px） */}
       <header className="h-11 flex items-center gap-2 px-4 bg-sc-panel border-b border-sc-border flex-shrink-0">
         <span className="font-semibold text-sm">SpecCode</span>
-        <div className="flex-1 flex justify-center">
-          <select
-            value={active ?? ''}
-            onChange={(e) => {
-              const p = projects.find((x) => x.arch_path === e.target.value)
-              if (p) switchProject(p)
-            }}
-            className="bg-sc-elevated border border-sc-border text-sc-text text-xs rounded-[4px] px-2 py-1 focus:border-sc-primary outline-none"
+        <div className="flex-1 flex justify-center items-center gap-2">
+          {/* IDE 式打开文件夹（弹出文件夹对话框） */}
+          <input
+            ref={dirInput}
+            type="file"
+            className="hidden"
+            // @ts-ignore webkitdirectory 非标准
+            webkitdirectory=""
+            multiple
+            onChange={(e) => openFolder(e.target.files)}
+          />
+          <button
+            className="h-7 px-3 rounded text-xs text-sc-secondary border border-sc-border hover:bg-sc-hover"
+            onClick={() => dirInput.current?.click()}
           >
-            {!active && <option value="">选择项目…</option>}
-            {projects.map((p) => (
-              <option key={p.arch_path} value={p.arch_path}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            📂 打开文件夹
+          </button>
+          {openName && (
+            <span className="text-xs text-sc-muted">项目：{openName}</span>
+          )}
+          {openErr && <span className="text-[11px] text-red-400">{openErr}</span>}
         </div>
         <button className="w-7 h-7 flex items-center justify-center rounded text-sc-secondary hover:bg-sc-hover">
           +

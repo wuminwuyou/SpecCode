@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { FileTree } from './FileTree'
-import { fetchLayout, fetchCheck, fetchExemptions } from '../api'
+import { fetchLayout, fetchCheck, fetchExemptions, hasActiveProject } from '../api'
 
 function ArchitectureStats() {
   const [stats, setStats] = useState({
@@ -16,6 +16,11 @@ function ArchitectureStats() {
 
   useEffect(() => {
     const load = async () => {
+      if (!hasActiveProject()) {
+        // 默认无项目：不加载 SpecCode 的统计（保持 0 占位）
+        setStats({ components: 0, relations: 0, violations: 0, exemptions: 0, baseline: false })
+        return
+      }
       try {
         const [layout, check, ex] = await Promise.all([
           fetchLayout(),

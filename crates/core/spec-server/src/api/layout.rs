@@ -25,6 +25,8 @@ pub struct LayoutParams {
     pub arch_path: Option<String>,
     #[serde(default)]
     pub layout_path: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -44,14 +46,27 @@ pub struct ApiResp<T> {
 }
 
 /// GET /api/layout — 读取 layout.yaml（arch_path 项目切换：读对应项目 layout）
+/// project 参数：无架构项目（智影随行）→ 无 layout，返回 success+空（画布显示"无架构规约"）
 pub async fn get_layout(Query(q): Query<LayoutParams>) -> Json<serde_json::Value> {
-    let path = match (&q.layout_path, &q.arch_path) {
-        (Some(lp), _) => PathBuf::from(lp),
-        (None, Some(arch)) => Path::new(arch)
-            .parent()
-            .map(|d| d.join("layout.yaml"))
-            .unwrap_or_else(api::default_layout),
-        (None, None) => api::default_layout(),
+    let path = if let Some(proj) = api::project_dir_from(q.project.as_deref()) {
+        let arch = proj.join(".speccode/.architecture/architecture.yaml");
+        if !arch.is_file() {
+            // 无架构规约 → 空布局
+            return Json(serde_json::json!({
+                "success": true,
+                "data": { "nodes": [], "edges": [], "architecture_type": null }
+            }));
+        }
+        proj.join(".speccode/.architecture/layout.yaml")
+    } else {
+        match (&q.layout_path, &q.arch_path) {
+            (Some(lp), _) => PathBuf::from(lp),
+            (None, Some(arch)) => Path::new(arch)
+                .parent()
+                .map(|d| d.join("layout.yaml"))
+                .unwrap_or_else(api::default_layout),
+            (None, None) => api::default_layout(),
+        }
     };
     match std::fs::read_to_string(&path) {
         Ok(yaml) => match serde_yaml::from_str::<Layout>(&yaml) {

@@ -21,6 +21,8 @@ pub struct FileParams {
     pub path: Option<String>,
     #[serde(default)]
     pub arch_path: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,7 +51,11 @@ fn resolve_file(q: &SpecParams, path: &str) -> Result<PathBuf, String> {
     if path.is_empty() {
         return Ok(arch);
     }
-    let project_dir = api::project_dir_of(&arch);
+    // 无架构项目（智影随行）：project 参数决定项目根（规约库全文打开用）
+    let project_dir = match api::project_dir_from(q.project.as_deref()) {
+        Some(d) => d,
+        None => api::project_dir_of(&arch),
+    };
     let proj = project_dir
         .canonicalize()
         .map_err(|_| "项目目录不可访问".to_string())?;
@@ -89,6 +95,7 @@ fn is_arch_file(q: &SpecParams, path: &Path) -> bool {
 pub async fn get_file(Query(q): Query<FileParams>) -> Json<serde_json::Value> {
     let params = SpecParams {
         arch_path: q.arch_path.clone(),
+        project: q.project.clone(),
     };
     let path = match resolve_file(&params, q.path.as_deref().unwrap_or("")) {
         Ok(p) => p,
@@ -116,6 +123,7 @@ pub async fn save_file(
 ) -> Json<serde_json::Value> {
     let params = SpecParams {
         arch_path: q.arch_path.clone(),
+        project: q.project.clone(),
     };
     let path = match resolve_file(&params, q.path.as_deref().unwrap_or("")) {
         Ok(p) => p,
