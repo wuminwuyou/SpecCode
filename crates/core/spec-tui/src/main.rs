@@ -112,14 +112,18 @@ fn main() -> anyhow::Result<()> {
     );
     // 多轮对话：每个任务内 Q&A 需多次 query/read/answer，默认放宽到 12（与 spec-server 一致）
     cfg.max_turns = max_turns.unwrap_or(12);
-    // 核读 body 不截断（完整返回；空容器递归聚合子树）——见 spec-harness teach::entry_body
 
-    // 会话日志：默认 SpecCode/.speccode/logs/spec-tui.log（--log 覆盖）
+    // 会话日志：跟随项目（--project 目录的 .speccode/logs/spec-tui.log；--log 覆盖；无 --project 兜底 SpecCode）
     let log = match log_path {
         Some(p) => Some(spec_tui::log::TuiLog::new(p)?),
-        None => Some(spec_tui::log::TuiLog::new(
-            root().join("SpecCode/.speccode/logs/spec-tui.log"),
-        )?),
+        None => {
+            let log_dir = cfg
+                .project_root
+                .as_ref()
+                .map(|p| std::path::Path::new(p).join(".speccode/logs"))
+                .unwrap_or_else(|| root().join("SpecCode/.speccode/logs"));
+            Some(spec_tui::log::TuiLog::new(log_dir.join("spec-tui.log"))?)
+        }
     };
     // 进 TUI 前告知日志位置（alt-screen 恢复后仍在原屏幕可见）
     if let Some(l) = &log {
