@@ -7,7 +7,7 @@ llm:
   model: "glm-4-flash"
   max_tokens: 32000
   temperature: 0.1
-  key_env: "GLM-API-KEY"
+  key_env: "GLM_API_KEY"
 build:
   min_section_level: 2
   chunk_tokens: 512

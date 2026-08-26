@@ -12,6 +12,7 @@ pub mod edges;
 pub mod index;
 pub mod metrics;
 pub mod model;
+pub mod overview;
 pub mod parse;
 pub mod retrieve;
 pub mod text;

@@ -110,10 +110,10 @@ impl LlmJsonClient {
         })
     }
 
-    fn complete_json(&self, prompt: &str) -> anyhow::Result<Value> {
+    fn send(&self, messages: Vec<Value>) -> anyhow::Result<Value> {
         let body = json!({
             "model": self.model,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "temperature": 0.0,
             "stream": false,
         });
@@ -130,6 +130,19 @@ impl LlmJsonClient {
             }
         }
         Err(last_err)
+    }
+
+    /// 单轮 user prompt（词表/拓展表生成用）。
+    pub fn complete_json(&self, prompt: &str) -> anyhow::Result<Value> {
+        self.send(vec![json!({"role": "user", "content": prompt})])
+    }
+
+    /// system + user（概述生成用：prompt v2 系统指令 + 节点内容）。
+    pub fn complete_json_messages(&self, system: &str, user: &str) -> anyhow::Result<Value> {
+        self.send(vec![
+            json!({"role": "system", "content": system}),
+            json!({"role": "user", "content": user}),
+        ])
     }
 
     fn try_complete(&self, body: &Value) -> anyhow::Result<Value> {
@@ -150,27 +163,55 @@ impl LlmJsonClient {
             .pointer("/choices/0/message/content")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("LLM 响应缺少 content: {}", json))?;
-        let cleaned = strip_json_fence(content);
-        serde_json::from_str(&cleaned).map_err(|e| anyhow::anyhow!("模型输出非 JSON: {} · 原文: {}", e, cleaned))
+        parse_model_json(content)
+            .ok_or_else(|| anyhow::anyhow!("模型输出非 JSON: {}", content))
     }
 }
 
-/// 剥 markdown fence（```json ... ```）。
-fn strip_json_fence(s: &str) -> String {
-    let s = s.trim();
-    if let Some(rest) = s.strip_prefix("```") {
+/// 模型 JSON 解析（§5.3 鲁棒性）：剥 markdown 围栏 + 前后杂文取首个平衡 JSON 对象。
+fn parse_model_json(content: &str) -> Option<Value> {
+    let s = content.trim();
+    let s = if let Some(rest) = s.strip_prefix("```") {
         let rest = rest.strip_prefix("json").unwrap_or(rest).trim();
-        rest.strip_suffix("```").unwrap_or(rest).trim().to_string()
+        rest.strip_suffix("```").unwrap_or(rest).trim()
     } else {
-        s.to_string()
+        s
+    };
+    if let Ok(v) = serde_json::from_str::<Value>(s) {
+        return Some(v);
     }
+    let mut depth = 0i32;
+    let mut start = None;
+    for (i, ch) in s.char_indices() {
+        match ch {
+            '{' => {
+                if depth == 0 {
+                    start = Some(i);
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    if let Some(st) = start {
+                        if let Ok(v) = serde_json::from_str::<Value>(&s[st..=i]) {
+                            return Some(v);
+                        }
+                        start = None;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
-/// 并发批处理：N 个 worker 分批次。
-fn run_concurrent<T: Send>(
-    batches: Vec<Vec<String>>,
+/// 并发批处理：N 个 worker 分批次（批元素类型泛化：String 词表 / usize 概述索引等）。
+pub(crate) fn run_concurrent<I: Clone + Send + Sync, T: Send>(
+    batches: Vec<Vec<I>>,
     workers: usize,
-    job: impl Fn(Vec<String>) -> Option<T> + Sync,
+    job: impl Fn(Vec<I>) -> Option<T> + Sync,
 ) -> Vec<Option<T>> {
     if batches.is_empty() {
         return Vec::new();

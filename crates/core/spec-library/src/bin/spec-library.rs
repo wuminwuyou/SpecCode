@@ -12,7 +12,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!(
-            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph] [--v6]\n  spec-library vocab build <folder> [--out DIR] [--dry] [--workers N]"
+            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph] [--v6]\n  spec-library vocab build <folder> [--out DIR] [--dry] [--workers N]\n  spec-library overview <library.db> [--workers N]"
         );
         std::process::exit(1);
     }
@@ -20,11 +20,52 @@ fn main() -> anyhow::Result<()> {
         "build" => run_build_cmd(&args[2..]),
         "query" => run_query_cmd(&args[2..]),
         "vocab" => run_vocab_cmd(&args[2..]),
+        "overview" => run_overview_cmd(&args[2..]),
         other => {
             eprintln!("未知命令 `{}`。", other);
             std::process::exit(1);
         }
     }
+}
+
+/// L1 概述生成（P0）：叶节级模型概述 + keywords 受控选词 + aux 加注 + 文档级算法聚合。
+fn run_overview_cmd(args: &[String]) -> anyhow::Result<()> {
+    let mut db: Option<String> = None;
+    let mut workers = 12usize;
+    let mut limit: Option<usize> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--workers" => {
+                i += 1;
+                workers = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(12);
+            }
+            "--limit" => {
+                i += 1;
+                limit = args.get(i).and_then(|s| s.parse().ok());
+            }
+            s if db.is_none() && !s.starts_with("--") => db = Some(s.to_string()),
+            _ => {}
+        }
+        i += 1;
+    }
+    let db = db.ok_or_else(|| anyhow::anyhow!("缺少 library.db 路径"))?;
+    let sc = spec_config::SpecConfig::load()?;
+    let llm = spec_library::vocab::LlmJsonClient::from_config()
+        .ok_or_else(|| anyhow::anyhow!("未设置 {} 环境变量——概述生成需要微模型 key", sc.llm.key_env))?;
+    let lib_dir = std::path::Path::new(&db).parent().unwrap_or_else(|| std::path::Path::new("."));
+    let core = spec_library::overview::load_core_concepts(&sc.vocab_paths_for(lib_dir).core)?;
+    if core.is_empty() {
+        anyhow::bail!("核心词表为空：{}（先跑 `spec-library vocab build`）", sc.vocab.core.display());
+    }
+    let mut conn = rusqlite::Connection::open(&db)?;
+    let stats = spec_library::overview::generate_overviews(&mut conn, &llm, &core, workers, 1024, 8, limit)?;
+    let docs = spec_library::overview::aggregate_doc_overviews(&mut conn)?;
+    println!("== L1 概述生成 ==");
+    println!("  叶节 {} · 成功 {} · 失败 {}", stats.sections, stats.ok, stats.failed);
+    println!("  文档级概述聚合 {}", docs);
+    println!("  已落库: {}", db);
+    Ok(())
 }
 
 /// 词表生成：extract（确定性）→ 聚合 term_base → 核心词表 → 拓展表（模型，需 key_env 环境变量）。
