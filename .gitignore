@@ -19,6 +19,15 @@ Thumbs.db
 # 运行时日志
 *.log
 
+# 建库产物 / 测试临时目录
+*_lib/
+_t1/
+_t1*/
+_full_test/
+_full_test*/
+_vocab_gen_test/
+_p4_test*/
+
 # Claude Code 临时文件
 .claude/
 .gstack/
