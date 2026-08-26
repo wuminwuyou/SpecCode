@@ -337,6 +337,8 @@ fn flatten(tree: &[MdNode], idx: usize, out: &mut Vec<Entry>) {
             },
             keywords: String::new(),
             overview: n.overview.clone(),
+            dimension_soft: None,
+            implicit_refs: Vec::new(),
             parent: n.parent.clone(),
             confidence: 0.0,
             classified_by: "deterministic".into(),

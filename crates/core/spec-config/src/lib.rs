@@ -18,8 +18,10 @@ pub struct LlmSection {
     pub model: String,
     pub max_tokens: u32,
     pub temperature: f64,
-    /// api_key 读取的环境变量名（开发测试阶段默认 GLM-API-KEY，key 不落盘）。
+    /// api_key 读取的环境变量名（key 不落盘）。
     pub key_env: String,
+    /// 并行调用数（建库词表/概述用；GLM-4-flash 最大 20）。
+    pub workers: usize,
 }
 
 impl Default for LlmSection {
@@ -29,7 +31,8 @@ impl Default for LlmSection {
             model: "glm-4-flash".to_string(),
             max_tokens: 32000,
             temperature: 0.1,
-            key_env: "GLM-API-KEY".to_string(),
+            key_env: "GLM_API_KEY".to_string(),
+            workers: 8,
         }
     }
 }
@@ -224,7 +227,7 @@ mod tests {
     #[test]
     fn defaults_match_glm_and_v6() {
         let sc = SpecConfig::default();
-        assert_eq!(sc.llm.key_env, "GLM-API-KEY");
+        assert_eq!(sc.llm.key_env, "GLM_API_KEY");
         assert!(sc.llm.endpoint.contains("bigmodel"));
         assert_eq!(sc.llm.model, "glm-4-flash");
         assert_eq!(sc.build.min_section_level, 2);
@@ -254,7 +257,7 @@ mod tests {
         let p = dir.join("spec-config.yaml");
         SpecConfig::write_default(&p).unwrap();
         let sc = SpecConfig::load_from(&p).unwrap();
-        assert_eq!(sc.llm.key_env, "GLM-API-KEY");
+        assert_eq!(sc.llm.key_env, "GLM_API_KEY");
         assert_eq!(sc.build.chunk_tokens, 512);
         assert_eq!(sc.source.as_deref(), Some(p.as_path()));
         std::fs::remove_file(&p).ok();

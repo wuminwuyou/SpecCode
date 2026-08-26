@@ -17,6 +17,14 @@ pub enum Granularity {
     Section,
 }
 
+/// 隐式引用候选（微模型产出，过③证据闸后成隐式 references 边，§5.4）。
+#[derive(Debug, Clone)]
+pub struct ImplicitRef {
+    pub target: String,     // 关联概念/主题
+    pub evidence: String,   // body 逐字引用（证据闸校验子串）
+    pub confidence: f64,    // 0.0-1.0
+}
+
 /// 规约条目（壳：可判定/检索的结构化单元）。
 #[derive(Debug, Clone)]
 pub struct Entry {
@@ -32,6 +40,8 @@ pub struct Entry {
     pub priority: Option<String>,
     pub keywords: String,
     pub overview: Option<String>,    // L1 概述（brief/key_points/when_to_use JSON，微模型产物，P0）
+    pub dimension_soft: Option<String>, // 模型维度建议（软信号，不直接进打分，§3.3）
+    pub implicit_refs: Vec<ImplicitRef>, // 隐式引用候选（evidence 证据闸，§3.4/§5.4）
     pub parent: Option<String>,
     pub confidence: f64,
     pub classified_by: String,
@@ -62,6 +72,8 @@ impl Entry {
             priority: None,
             keywords: String::new(),
             overview: None,
+            dimension_soft: None,
+            implicit_refs: Vec::new(),
             parent: None,
             confidence: 0.0,
             classified_by: "deterministic".into(),
@@ -99,6 +111,8 @@ impl Entry {
             priority: None,
             keywords: String::new(),
             overview: None,
+            dimension_soft: None,
+            implicit_refs: Vec::new(),
             parent: Some(parent),
             confidence: 0.0,
             classified_by: "deterministic".into(),

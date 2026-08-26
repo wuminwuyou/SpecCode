@@ -83,6 +83,47 @@ fn resolve_section(
     None
 }
 
+/// 隐式引用边（§3.4/§5.4）：模型 implicit_refs 候选 → target 解析到已有文档（evidence 子串校验
+/// 已在语义提炼阶段做过）→ 隐式 references 边（source=llm）。同文档引用丢弃。
+pub fn discover_implicit_edges(docs: &[Entry], sections: &[Entry], threshold: f64) -> Vec<Edge> {
+    // doc_index：文档标题 + 文件名 stem（模型 target 常是文件名，如 Edge-AI-Pipeline-Architecture）
+    let mut doc_index: HashMap<String, String> = HashMap::new();
+    for d in docs {
+        doc_index.insert(normalize_name(&d.name), d.id.clone());
+        let base = d
+            .path
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("")
+            .to_string();
+        let stem = base.strip_suffix(".md").unwrap_or(&base).to_string();
+        doc_index.entry(normalize_name(&stem)).or_insert_with(|| d.id.clone());
+    }
+    let mut edges: Vec<Edge> = Vec::new();
+    for sec in sections {
+        for r in &sec.implicit_refs {
+            if r.confidence < threshold {
+                continue;
+            }
+            let from_doc = crate::classify::doc_of(&sec.id);
+            if let Some(target) = doc_index.get(&normalize_name(&r.target)) {
+                if *target != from_doc {
+                    edges.push(Edge {
+                        from: sec.id.clone(),
+                        to: target.clone(),
+                        ty: "references".into(),
+                        source: "llm".into(),
+                        granularity: "doc".into(),
+                        hint: Some(r.target.clone()),
+                    });
+                }
+            }
+        }
+    }
+    edges
+}
+
 /// 返回 (edges, unresolved_refs)。edges 按 (from,to,ty,source,granularity) 去重、优先保留带 hint。
 pub fn discover_edges(docs: &[Entry], sections: &[Entry]) -> (Vec<Edge>, Vec<Ref>) {
     let mut edges: Vec<Edge> = Vec::new();

@@ -1,11 +1,13 @@
 //! 建库编排：文档/文件夹直接投入 → 自动整理成规约库格式 + 建 library.db（§10 契约）。
 
-use crate::classify::classify_all;
-use crate::edges::{discover_edges, Edge};
+use crate::classify::{classify_all, dimension_divergence};
+use crate::edges::{discover_edges, discover_implicit_edges, Edge};
 use crate::index::{build_index, render_report, Stats};
 use crate::model::Entry;
 use crate::parse::parse_markdown;
+use crate::vocab::LlmJsonClient;
 use anyhow::Result;
+use rusqlite::Connection;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -147,8 +149,16 @@ pub fn organize_files(docs: &[Entry], out_dir: &Path) {
     }
 }
 
-/// 完整建库：folder → 规约库/（specs/ + library.db + report.md）。返回 (build_hash, stats)。
-pub fn run_build(folder: &Path, cfg: &BuildConfig, out_dir: &Path) -> Result<(String, Stats)> {
+/// 完整建库（§3.0 流程）：① 切分+词表提炼 → ② 词表+语义提炼（微模型，llm 时）
+/// → ③ 维度分类（打分器+软信号）→ ④ 图关联（显式+隐式）→ ⑤ 构建。
+/// `llm=None` 时跳过词表/概述/隐式边（纯确定性建库）。返回 (build_hash, stats)。
+pub fn run_build(
+    folder: &Path,
+    cfg: &BuildConfig,
+    out_dir: &Path,
+    llm: Option<&LlmJsonClient>,
+    workers: usize,
+) -> Result<(String, Stats)> {
     let mut docs: Vec<Entry> = Vec::new();
     let mut sections: Vec<Entry> = Vec::new();
     let md_files = discover_md(folder)?;
@@ -164,9 +174,34 @@ pub fn run_build(folder: &Path, cfg: &BuildConfig, out_dir: &Path) -> Result<(St
         sections.extend(secs);
     }
 
-    classify_all(&mut docs, &mut sections);
+    // ② 词表 + 语义提炼（微模型，模型 JSON 后续有用：dimension 软信号 / implicit_refs 隐式边）
+    let mut implicit = false;
+    if let Some(llm) = llm {
+        // 词表生成（落盘 out_dir：术语全集/核心词表/拓展表）
+        crate::vocab::build_vocab(&sections, out_dir, Some(llm), workers, false)?;
+        // 语义提炼：概述 + keywords + dimension 软信号 + implicit_refs 候选（evidence 证据闸）
+        let sc = spec_config::SpecConfig::load().unwrap_or_default();
+        let core = crate::overview::load_core_concepts(&sc.vocab_paths_for(out_dir).core)?;
+        let os = crate::overview::generate_overviews_mem(&mut sections, llm, &core, workers, 1024, 8, None)?;
+        eprintln!("[build] 语义提炼: 叶节 {} · 成功 {} · 失败 {}", os.sections, os.ok, os.failed);
+        implicit = true;
+    }
 
+    // ③ 维度分类（打分器权威 + 模型 dimension 软信号比对，分歧记 report）
+    classify_all(&mut docs, &mut sections);
+    if implicit {
+        let div = dimension_divergence(&docs, &sections);
+        if div > 0 {
+            eprintln!("[build] 维度分歧（模型建议 vs 打分器）: {} 条（打分器权威，软信号审计）", div);
+        }
+    }
+
+    // ④ 图关联（显式 references + 隐式引用证据闸）
     let (edges, unresolved): (Vec<Edge>, _) = discover_edges(&docs, &sections);
+    let mut all_edges = edges;
+    if implicit {
+        all_edges.extend(discover_implicit_edges(&docs, &sections, 0.5));
+    }
     if !unresolved.is_empty() {
         eprintln!(
             "[edges] {} 条章节级引用未解析（降级文档级边，lint 建议）",
@@ -184,13 +219,20 @@ pub fn run_build(folder: &Path, cfg: &BuildConfig, out_dir: &Path) -> Result<(St
     // 规约库目录（外部独立库用文件夹名；项目内库用 .speccode/，由调用方决定）
     std::fs::create_dir_all(out_dir)?;
     let db_path = out_dir.join("library.db");
-    let (build_hash, stats) = build_index(db_path.to_str().unwrap(), &docs, &sections, &edges)?;
+    let (build_hash, stats) = build_index(db_path.to_str().unwrap(), &docs, &sections, &all_edges)?;
 
-    let report = render_report(&stats, &docs, &sections, &edges)?;
+    // 文档级概述算法聚合（建库后 UPDATE overview 列，不影响 build_hash——hash 用 nodes 基本字段）
+    if implicit {
+        if let Ok(mut conn) = Connection::open(&db_path) {
+            let _ = crate::overview::aggregate_doc_overviews(&mut conn);
+        }
+    }
+
+    let report = render_report(&stats, &docs, &sections, &all_edges)?;
     std::fs::write(out_dir.join("report.md"), report)?;
 
     // 自动计算输出 graph.yaml（文档层图，单一源——前端渲染读这个）
-    write_graph_yaml(out_dir, &docs, &edges);
+    write_graph_yaml(out_dir, &docs, &all_edges);
 
     // 物理归档（规范性）
     organize_files(&docs, out_dir);

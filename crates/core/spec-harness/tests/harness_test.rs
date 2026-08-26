@@ -66,6 +66,8 @@ fn temp_library(topic: &str) -> (String, tempdir_guard) {
         &dir,
         &spec_library::build::BuildConfig::default(),
         &dir,
+        None,
+        1,
     );
     (db_s, tempdir_guard { _dir: dir })
 }
@@ -151,7 +153,7 @@ fn t_read_parent_section_aggregates_children() {
     std::fs::write(&md, format!("# 测试规约 - 拆分\n\n## 1. 大节\n{fill}\n")).unwrap();
     let db = dir.join("library.db");
     let db_s = db.to_string_lossy().into_owned();
-    let _ = spec_library::build::run_build(&dir, &spec_library::build::BuildConfig::default(), &dir);
+    let _ = spec_library::build::run_build(&dir, &spec_library::build::BuildConfig::default(), &dir, None, 1);
 
     let mock = MockLlmClient::new(vec![r#"{"tool":"read","id":"spec:s1"}"#.to_string(), done()]);
     let mut c = cfg(false);
@@ -196,6 +198,8 @@ fn temp_library_big(topic: &str) -> (String, tempdir_guard) {
         &dir,
         &spec_library::build::BuildConfig::default(),
         &dir,
+        None,
+        1,
     );
     (db_s, tempdir_guard { _dir: dir })
 }
@@ -275,7 +279,7 @@ fn t_whole_doc_read_strips_low_value_sections() {
     .unwrap();
     let db = dir.join("library.db");
     let db_s = db.to_string_lossy().into_owned();
-    let _ = spec_library::build::run_build(&dir, &spec_library::build::BuildConfig::default(), &dir);
+    let _ = spec_library::build::run_build(&dir, &spec_library::build::BuildConfig::default(), &dir, None, 1);
 
     let done_long = r#"{"tool":"done","summary":"完整多段回答内容，覆盖功能描述与技术实现等全部要点，内容完整详实。完整多段回答。"}"#.to_string();
     let mock = MockLlmClient::new(vec![r#"{"tool":"read","id":"doc:spec:s1"}"#.to_string(), done_long]);

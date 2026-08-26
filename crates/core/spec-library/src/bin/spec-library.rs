@@ -3,7 +3,7 @@
 //!   spec-library query <library.db> "<query>" [--top-k N] [--no-thesaurus] [--no-graph]  检索
 //! 对应建库方案 §10（建库）与 §2.7/§11（检索）。
 
-use spec_library::build::{dimension_summary, edge_summary, run_build, BuildConfig};
+use spec_library::build::{run_build, BuildConfig};
 use spec_library::config::QueryConfig;
 use spec_library::retrieve::retrieve;
 use std::path::Path;
@@ -12,7 +12,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!(
-            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph] [--v6]\n  spec-library vocab build <folder> [--out DIR] [--dry] [--workers N]\n  spec-library overview <library.db> [--workers N]"
+            "用法:\n  spec-library build <folder> [--out DIR] [--build-only] [--workers N]  一键完整建库（建库+词表+概述，需 GLM key）\n  spec-library query <library.db> \"<query>\" [--top-k N] [--v6]\n  spec-library vocab build <folder> [--out DIR] [--dry] [--workers N]\n  spec-library overview <library.db> [--limit N] [--workers N]"
         );
         std::process::exit(1);
     }
@@ -232,6 +232,8 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     let mut out: Option<String> = None;
     let mut min_level: Option<u8> = None;
     let mut chunk_tokens: Option<usize> = None;
+    let mut build_only = false;
+    let mut workers: Option<usize> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -247,6 +249,11 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
                 i += 1;
                 chunk_tokens = args.get(i).and_then(|s| s.parse().ok());
             }
+            "--workers" => {
+                i += 1;
+                workers = args.get(i).and_then(|s| s.parse().ok());
+            }
+            "--build-only" => build_only = true,
             s if folder.is_none() => folder = Some(s.to_string()),
             _ => {}
         }
@@ -255,8 +262,34 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     let folder = folder.ok_or_else(|| anyhow::anyhow!("缺少输入文件夹"))?;
     let out_dir = out.unwrap_or_else(|| format!("{}_lib", folder.trim_end_matches(['/', '\\'])));
 
-    // 切分阈值：spec-config.yaml 默认，CLI 显式参数覆盖
+    // 微模型检查（词表拓展表 + L1 概述需要）：model_url + API key + 联通测试；--build-only 跳过
     let sc = spec_config::SpecConfig::load()?;
+    let workers = workers.unwrap_or(sc.llm.workers.max(1)); // 配置 llm.workers，CLI --workers 覆盖
+    let llm = if build_only {
+        None
+    } else {
+        let llm = spec_library::vocab::LlmJsonClient::from_config().ok_or_else(|| {
+            anyhow::anyhow!(
+                "未配置微模型 API key：设 {} 环境变量后重跑（词表拓展表 + L1 概述生成需要）。\n  若只需确定性建库，用 --build-only",
+                sc.llm.key_env
+            )
+        })?;
+        if llm.endpoint.trim().is_empty() {
+            anyhow::bail!("未配置 model_url：spec-config.yaml 的 llm.endpoint");
+        }
+        println!("== 微模型检查 ==");
+        println!("  模型: {} @ {}", llm.model, llm.endpoint);
+        println!("  并行: {}", workers);
+        println!("  联通测试...");
+        let resp = llm
+            .ping()
+            .map_err(|e| anyhow::anyhow!("微模型联通失败（检查 model_url / API key / 模型名）: {}", e))?;
+        println!("  ✓ 联通测试通过: {}", resp);
+        Some(llm)
+    };
+
+    // 完整建库流程（§3.0）：①切分+词表提炼 → ②词表+语义提炼（微模型）→ ③维度分类（软信号）
+    // → ④图关联（显式+隐式）→ ⑤构建，由 run_build 编排（build-only 传 llm=None 跳过模型阶段）
     let mut cfg = BuildConfig::from_build_section(&sc.build);
     if let Some(v) = min_level {
         cfg.min_section_level = v;
@@ -264,15 +297,14 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     if let Some(v) = chunk_tokens {
         cfg.chunk_tokens = v;
     }
-    let (hash, stats) = run_build(Path::new(&folder), &cfg, Path::new(&out_dir))?;
-
+    let (hash, stats) = run_build(Path::new(&folder), &cfg, Path::new(&out_dir), llm.as_ref(), workers)?;
     println!("== 规约库建库完成 ==");
     println!("  文档 {} · 章节 {} · 节点 {} · 边 {}", stats.docs, stats.sections, stats.nodes, stats.edges);
     println!("  build_hash: {}", hash);
-    println!("  维度分布: {}", dimension_summary(&stats));
-    println!("  边类型: {}", edge_summary(&stats));
-    println!("  输出: {}/library.db", out_dir);
-    println!("  报告: {}/report.md", out_dir);
-    println!("  归档: {}/specs/<维度>/（规范性）", out_dir);
+    if build_only {
+        println!("  （--build-only：仅确定性建库——无词表/概述/隐式边）");
+    } else {
+        println!("  ✓ 完整流程完成（词表 + L1 概述 + 维度软信号 + 隐式边已生成）");
+    }
     Ok(())
 }

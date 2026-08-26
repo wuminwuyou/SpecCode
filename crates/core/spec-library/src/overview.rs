@@ -5,6 +5,8 @@
 //!   - 文档级概述 = 算法聚合（阶段 0 方向指导启发材料，§3.5）
 //! 落库 nodes.overview/summary/keywords/classified_by；解析失败兜底（§5.3/5.4）。
 
+use crate::classify::DIMENSIONS;
+use crate::model::{Entry, ImplicitRef};
 use crate::text::token_count;
 use crate::vocab::{run_concurrent, LlmJsonClient};
 use anyhow::Result;
@@ -13,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// 概述输出（§5.2 OUTPUT SCHEMA 子集：概述 + 壳兜底字段）。
+/// 概述输出（§5.2 OUTPUT SCHEMA 子集：概述 + 壳兜底字段 + 软信号/隐式引用候选）。
 #[derive(Debug, Deserialize, Default)]
 struct LlmNodeOutput {
     #[serde(default)]
@@ -22,6 +24,20 @@ struct LlmNodeOutput {
     summary: Option<String>,
     #[serde(default)]
     keywords: Option<Vec<String>>,
+    #[serde(default)]
+    dimension: Option<String>,       // 模型维度建议（软信号，§3.3）
+    #[serde(default)]
+    implicit_refs: Vec<ImplicitRefOut>, // 隐式引用候选（§3.4/§5.4）
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct ImplicitRefOut {
+    #[serde(default)]
+    target: String,
+    #[serde(default)]
+    evidence: String,
+    #[serde(default)]
+    confidence: f64,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -219,6 +235,89 @@ pub fn generate_overviews(
                 "UPDATE nodes SET overview=?1, summary=?2, keywords=?3, classified_by=?4 WHERE id=?5",
                 rusqlite::params![overview_str, summary, keywords, classified_by, id],
             )?;
+            stats.ok += 1;
+        }
+    }
+    Ok(stats)
+}
+
+/// 空白归一化（evidence 证据闸校验用：body 逐字子串，忽略空白/大小写）。
+fn norm_ws(s: &str) -> String {
+    s.split_whitespace().collect::<String>().to_lowercase()
+}
+
+/// 内存版语义提炼（§3.2 2b，build 流程用）：对 sections 填 overview/summary/keywords +
+/// dimension_soft（模型维度软信号）+ implicit_refs（evidence 证据闸校验后落 Entry）。
+pub fn generate_overviews_mem(
+    sections: &mut [Entry],
+    llm: &LlmJsonClient,
+    core_concepts: &[String],
+    workers: usize,
+    body_budget: usize,
+    vocab_top_n: usize,
+    limit: Option<usize>,
+) -> Result<OverviewStats> {
+    let mut idxs: Vec<usize> = sections
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !s.body.is_empty())
+        .map(|(i, _)| i)
+        .collect();
+    if let Some(l) = limit {
+        idxs.truncate(l);
+    }
+    let n = idxs.len();
+    if n == 0 {
+        return Ok(OverviewStats::default());
+    }
+    let batch_size = workers.max(1) * 4;
+    let batches: Vec<Vec<usize>> = idxs.chunks(batch_size).map(|c| c.to_vec()).collect();
+    let results = run_concurrent(batches, workers, |batch| {
+        let mut out: Vec<(usize, Option<LlmNodeOutput>)> = Vec::new();
+        for i in batch {
+            let s = &sections[i];
+            let system = PROMPT_V2_BODY
+                .replace("{VOCAB}", &vocab_subset(core_concepts, &s.body, vocab_top_n));
+            let user = format!("【规范节内容】\n名称：{}\n\n{}", s.name, truncate_to_tokens(&s.body, body_budget));
+            let parsed = llm
+                .complete_json_messages(&system, &user)
+                .ok()
+                .and_then(|v| serde_json::from_value::<LlmNodeOutput>(v).ok());
+            out.push((i, parsed));
+        }
+        Some(out)
+    });
+    let mut stats = OverviewStats { sections: n, ..Default::default() };
+    for batch in results.into_iter().flatten() {
+        for (i, out) in batch {
+            let Some(o) = out else {
+                stats.failed += 1;
+                continue;
+            };
+            let inner = o.overview.unwrap_or_default();
+            let summary = o.summary.clone().unwrap_or_else(|| inner.brief.clone().unwrap_or_default());
+            let mut ov_json = json!({
+                "brief": inner.brief.unwrap_or_default(),
+                "key_points": inner.key_points.unwrap_or_default(),
+                "when_to_use": inner.when_to_use.unwrap_or_default(),
+                "one_sentence": summary,
+            });
+            if sections[i].priority.as_deref() == Some("aux") {
+                ov_json["aux"] = json!("辅助性，用于审计");
+            }
+            sections[i].overview = Some(serde_json::to_string(&ov_json)?);
+            sections[i].summary = summary;
+            sections[i].keywords = o.keywords.unwrap_or_default().join(" ");
+            sections[i].dimension_soft = o.dimension.filter(|d| DIMENSIONS.contains(&d.as_str()));
+            // 证据闸：evidence 必须是 body 逐字子串（空白归一化），否则丢弃
+            let body_norm = norm_ws(&sections[i].body);
+            sections[i].implicit_refs = o
+                .implicit_refs
+                .into_iter()
+                .filter(|r| !r.evidence.is_empty() && body_norm.contains(&norm_ws(&r.evidence)))
+                .map(|r| ImplicitRef { target: r.target, evidence: r.evidence, confidence: r.confidence })
+                .collect();
+            sections[i].classified_by = format!("{}@v2", llm.model);
             stats.ok += 1;
         }
     }

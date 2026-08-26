@@ -145,6 +145,34 @@ impl LlmJsonClient {
         ])
     }
 
+    /// 联通测试：调用一次模型（文本响应，非 JSON），验证 endpoint + api_key + model 可用。
+    pub fn ping(&self) -> anyhow::Result<String> {
+        let body = json!({
+            "model": self.model,
+            "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
+            "temperature": 0.0,
+            "stream": false,
+            "max_tokens": 8,
+        });
+        let agent = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(self.timeout_secs))
+            .build();
+        let mut req = agent.post(&self.endpoint);
+        if let Some(key) = &self.api_key {
+            req = req.set("Authorization", &format!("Bearer {}", key));
+        }
+        let resp = req
+            .send_json(body)
+            .map_err(|e| anyhow::anyhow!("联通请求失败: {}", e))?;
+        let json: Value = resp
+            .into_json()
+            .map_err(|e| anyhow::anyhow!("联通响应解析失败: {}", e))?;
+        json.pointer("/choices/0/message/content")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .ok_or_else(|| anyhow::anyhow!("联通响应缺少 content: {}", json))
+    }
+
     fn try_complete(&self, body: &Value) -> anyhow::Result<Value> {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(self.timeout_secs))

@@ -152,3 +152,17 @@ pub fn doc_of(entry_id: &str) -> String {
         entry_id.to_string()
     }
 }
+
+/// 维度软信号比对（§3.3：打分器权威，模型 dimension 建议作软信号——分歧计数供 report/审计，
+/// 不直接改变打分器维度）。
+pub fn dimension_divergence(docs: &[Entry], sections: &[Entry]) -> usize {
+    let mut div = 0usize;
+    for e in docs.iter().chain(sections.iter()) {
+        if let Some(soft) = &e.dimension_soft {
+            if e.dimension.as_deref() != Some(soft.as_str()) {
+                div += 1;
+            }
+        }
+    }
+    div
+}
