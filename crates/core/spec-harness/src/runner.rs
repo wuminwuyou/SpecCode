@@ -207,7 +207,7 @@ fn run_harness_core(
         }
     }
 
-    // 阶段2 教：规约库查询注入（英文提示词压缩 token）
+    // 阶段2 教：规范库查询注入（英文提示词压缩 token）
     let mut system = String::from(
         "You are the SpecCode agent: answer questions from the project spec library, and constrain code writes against project specs.\n\
          Output JSON actions:\n\

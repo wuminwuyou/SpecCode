@@ -1,4 +1,4 @@
-//! 规约库 CLI：
+//! 规范库 CLI：
 //!   spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]  建库
 //!   spec-library query <library.db> "<query>" [--top-k N] [--no-thesaurus] [--no-graph]  检索
 //! 对应建库方案 §10（建库）与 §2.7/§11（检索）。
@@ -167,7 +167,7 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
     let query = query.ok_or_else(|| anyhow::anyhow!("缺少查询文本"))?;
 
     let conn = rusqlite::Connection::open(&db)
-        .map_err(|e| anyhow::anyhow!("无法打开规约库 {}: {}", db, e))?;
+        .map_err(|e| anyhow::anyhow!("无法打开规范库 {}: {}", db, e))?;
     if use_v6 {
         let sc = spec_config::SpecConfig::load()?;
         let vcfg = spec_library::v6::V6Config::from_retrieve_section(&sc.retrieve, Some(top_k));

@@ -1,4 +1,4 @@
-//! 建库编排：文档/文件夹直接投入 → 自动整理成规约库格式 + 建 library.db（§10 契约）。
+//! 建库编排：文档/文件夹直接投入 → 自动整理成规范库格式 + 建 library.db（§10 契约）。
 
 use crate::classify::{classify_all, dimension_divergence};
 use crate::edges::{discover_edges, discover_implicit_edges, Edge};
@@ -21,7 +21,7 @@ fn doc_of(id: &str) -> String {
     }
 }
 
-/// YAML 标量转义（确定性，规约库自用）：非安全字符 → 双引号转义。
+/// YAML 标量转义（确定性，规范库自用）：非安全字符 → 双引号转义。
 fn yaml_scalar(s: &str) -> String {
     let need_quote = s.is_empty()
         || s.chars().any(|c| matches!(c, ':' | '#' | '\n' | '"' | '\'' | '{' | '}' | '[' | ']' | ',' | '\\' | '\t'))
@@ -135,7 +135,7 @@ pub fn discover_md(folder: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// 物理归档：.md → 规约库/specs/<维度>/（规范性；逻辑维度以索引为准）。
+/// 物理归档：.md → 规范库/specs/<维度>/（规范性；逻辑维度以索引为准）。
 pub fn organize_files(docs: &[Entry], out_dir: &Path) {
     for d in docs {
         let dim = d.dimension.as_deref().unwrap_or("other");
@@ -216,7 +216,7 @@ pub fn run_build(
         }
     }
 
-    // 规约库目录（外部独立库用文件夹名；项目内库用 .speccode/，由调用方决定）
+    // 规范库目录（外部独立库用文件夹名；项目内库用 .speccode/，由调用方决定）
     std::fs::create_dir_all(out_dir)?;
     let db_path = out_dir.join("library.db");
     let (build_hash, stats) = build_index(db_path.to_str().unwrap(), &docs, &sections, &all_edges)?;

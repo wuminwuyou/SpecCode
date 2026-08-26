@@ -5,7 +5,7 @@
 pub const TERM_BASE: &[(&str, &[&str])] = &[
     ("版本化", &["版本", "version", "管理"]),
     ("版本", &["版本化", "version"]),
-    ("规约库", &["spec", "规约", "库", "specification"]),
+    ("规范库", &["spec", "规约", "库", "specification"]),
     ("规约", &["spec", "约束", "specification"]),
     ("hook", &["钩子", "钩", "拦截", "回调"]),
     ("钩子", &["hook", "回调", "拦截"]),

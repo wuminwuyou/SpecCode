@@ -1,5 +1,5 @@
-//! 教（阶段2：规约库查询注入）。
-//! 任务原文直接作查询注入规约库卡片（壳+摘要），模型据此选择性 read(id) 精读核。
+//! 教（阶段2：规范库查询注入）。
+//! 任务原文直接作查询注入规范库卡片（壳+摘要），模型据此选择性 read(id) 精读核。
 
 use rusqlite::Connection;
 use spec_library::v6::{v6_retrieve, V6Config, VocabData};
@@ -340,7 +340,7 @@ fn doc_of(id: &str) -> String {
     }
 }
 
-/// 教：任务原文检索规约库（v6）→ 返回（卡片列表, 注入文本）。
+/// 教：任务原文检索规范库（v6）→ 返回（卡片列表, 注入文本）。
 pub(crate) fn teach(
     conn: &Connection,
     task: &str,

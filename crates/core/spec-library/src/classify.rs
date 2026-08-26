@@ -15,7 +15,7 @@ pub const DIM_TERMS: &[(&str, &[&str])] = &[
     ("operations", &["运维", "部署", "k8s", "kubernetes", "jvm", "配置", "超时", "重试", "日志", "监控", "告警", "发布", "回滚", "环境", "命令行", "cli", "用例"]),
     ("product", &["prd", "产品", "需求", "用户故事", "feature", "验收", "目标", "用户", "story", "竞品", "定位", "界面", "交互"]),
     ("quality", &["质量", "测试", "验证", "场景", "安全", "评估", "审查", "用例", "违规", "审计", "误报", "召回", "漏报", "gwt"]),
-    ("engineering", &["工程", "技术", "设计", "实现", "算法", "开发", "rust", "代码", "规范", "技术栈", "脚手架", "内核", "约束层", "规约库", "spec", "hook", "引擎", "重构", "迁移", "双外壳", "工作架构"]),
+    ("engineering", &["工程", "技术", "设计", "实现", "算法", "开发", "rust", "代码", "规范", "技术栈", "脚手架", "内核", "约束层", "规范库", "spec", "hook", "引擎", "重构", "迁移", "双外壳", "工作架构"]),
     ("nonfunctional", &["非功能", "性能", "可维护", "可扩展", "延迟", "p99", "吞吐", "容量", "可靠性", "可用性", "可观测"]),
 ];
 
@@ -33,8 +33,8 @@ const FILENAME_EXACT: &[(&str, &str)] = &[
     ("speccode技术设计", "engineering"),
     ("speccode约束层设计与开发", "engineering"),
     ("speccode约束层验证设计", "quality"),
-    ("speccode规约库设计", "engineering"),
-    ("speccode规约库开发日志", "engineering"),
+    ("speccode规范库设计", "engineering"),
+    ("speccode规范库开发日志", "engineering"),
     ("speccode工作架构", "architecture"),
     ("speccodecli使用文档", "operations"),
     ("speccode两类规约处理分析", "engineering"),

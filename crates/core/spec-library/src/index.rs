@@ -1,5 +1,5 @@
 //! SQLite 索引 + FTS5 + build_hash（对应建库方案 §2 阶段⑥ / §10 输出契约）。
-//! 规约库本体 = git 仓库文件（真源）；library.db 是派生索引（git 跟踪，可确定性重建）。
+//! 规范库本体 = git 仓库文件（真源）；library.db 是派生索引（git 跟踪，可确定性重建）。
 
 use crate::edges::Edge;
 use crate::model::Entry;
@@ -196,7 +196,7 @@ pub fn render_report(stats: &Stats, docs: &[Entry], sections: &[Entry], _edges: 
         }
     }
     let mut l = vec![
-        "# 规约库建库报告".to_string(),
+        "# 规范库建库报告".to_string(),
         String::new(),
         format!("- 文档 {} · 章节 {} · 节点 {} · 边 {}", stats.docs, stats.sections, stats.nodes, stats.edges),
         String::new(),

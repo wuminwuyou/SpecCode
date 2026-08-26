@@ -1,6 +1,6 @@
 //! spec-harness — Agent 约束 Harness（分包模块化版）
 //!
-//! 最小 agent loop（Pi 骨架模式借鉴）：教（阶段2 规约库查询注入）→ 拦（阶段3/4
+//! 最小 agent loop（Pi 骨架模式借鉴）：教（阶段2 规范库查询注入）→ 拦（阶段3/4
 //! beforeToolCall 确定性校验）→ 写后校验（afterToolCall）→ 报告。
 //! 复用：spec-llm（LLM，可注入 Mock 供测试）/ spec-library（教检索）/ spec-domain（拦/校验）/
 //! spec-scan（依赖提取）。
@@ -12,7 +12,7 @@
 //! - config.rs：HarnessConfig + ExemptMode（含 Ask 交互审批回调）
 //! - event.rs：Event / ContextEntry / Report + A2 序列化
 //! - action.rs：Action + parse_action
-//! - teach.rs：教（规约库查询注入）
+//! - teach.rs：教（规范库查询注入）
 //! - check.rs：拦 / 写后校验（确定性，零 LLM）
 //! - runner.rs：主循环（事件流 / 令牌流式）
 //! - session.rs：A3 会话 JSONL
