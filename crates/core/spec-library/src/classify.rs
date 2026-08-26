@@ -10,7 +10,7 @@ pub const DIMENSIONS: [&str; 6] = [
     "architecture", "operations", "product", "quality", "engineering", "nonfunctional",
 ];
 
-const DIM_TERMS: &[(&str, &[&str])] = &[
+pub const DIM_TERMS: &[(&str, &[&str])] = &[
     ("architecture", &["架构", "分层", "模块", "组件", "依赖", "边界", "内核", "接口", "隔离", "聚合", "微服务", "逆向", "architecture", "module", "layer", "依赖方向"]),
     ("operations", &["运维", "部署", "k8s", "kubernetes", "jvm", "配置", "超时", "重试", "日志", "监控", "告警", "发布", "回滚", "环境", "命令行", "cli", "用例"]),
     ("product", &["prd", "产品", "需求", "用户故事", "feature", "验收", "目标", "用户", "story", "竞品", "定位", "界面", "交互"]),

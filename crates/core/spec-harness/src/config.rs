@@ -38,6 +38,7 @@ pub struct HarnessConfig {
     pub knowledge_threshold: usize,  // 计划门禁：制定 plan 前累计知识命中阈值（教 + query 工具）
     pub require_plan: bool,    // 计划门禁：write 前置 plan 硬门禁（未 plan_accepted 就 write → 拦）
     pub research_required: bool, // 计划门禁：plan 要求 ≥1 次主动检索（query/read 工具调用），防靠壳幻觉
+    pub stage0: bool,            // 阶段 0：任务意图拆解 + 方向指导（微模型，需 GLM key；corrected_task 硬信号）
     pub exempt_mode: ExemptMode,     // 豁免审批模式（MVP D3：agent 不能自豁免，架构师决定）
 }
 
@@ -53,6 +54,7 @@ impl Default for HarnessConfig {
             knowledge_threshold: 1,
             require_plan: true,
             research_required: true,
+            stage0: false,
             exempt_mode: ExemptMode::Prompt,
         }
     }

@@ -16,6 +16,7 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 // ---------- 阈值（§3.1 ① 过滤去噪） ----------
@@ -86,13 +87,32 @@ const LOWER_PROMPT: &str = "你是规范库拓展表构建器。为给定领域�
 
 /// 词表生成的轻量 LLM 客户端（单轮 prompt → JSON 输出；不强制 response_format，prompt 约束）。
 /// 从 spec-config `llm` 节构造（endpoint/model/key_env）。
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct LlmJsonClient {
     pub endpoint: String,
     pub model: String,
     pub api_key: Option<String>,
     pub timeout_secs: u64,
     pub retries: usize,
+    // token 计量（原子：&self 累加 + 多线程共享；建库成本核算用）
+    tokens_in: AtomicU64,
+    tokens_out: AtomicU64,
+    calls: AtomicU64,
+}
+
+impl Clone for LlmJsonClient {
+    fn clone(&self) -> Self {
+        Self {
+            endpoint: self.endpoint.clone(),
+            model: self.model.clone(),
+            api_key: self.api_key.clone(),
+            timeout_secs: self.timeout_secs,
+            retries: self.retries,
+            tokens_in: AtomicU64::new(self.tokens_in.load(Ordering::Relaxed)),
+            tokens_out: AtomicU64::new(self.tokens_out.load(Ordering::Relaxed)),
+            calls: AtomicU64::new(self.calls.load(Ordering::Relaxed)),
+        }
+    }
 }
 
 impl LlmJsonClient {
@@ -107,7 +127,25 @@ impl LlmJsonClient {
             api_key: Some(api_key),
             timeout_secs: 120, // AGG_PROMPT 70 词批实测 ~82s
             retries: 3,
+            tokens_in: AtomicU64::new(0),
+            tokens_out: AtomicU64::new(0),
+            calls: AtomicU64::new(0),
         })
+    }
+
+    /// 累计 token 用量（输入/输出/调用次数），供建库成本核算。
+    pub fn token_usage(&self) -> (u64, u64, u64) {
+        (self.tokens_in.load(Ordering::Relaxed), self.tokens_out.load(Ordering::Relaxed), self.calls.load(Ordering::Relaxed))
+    }
+
+    fn accumulate_usage(&self, v: &Value) {
+        if let Some(u) = v.pointer("/usage") {
+            let tin = u.get("prompt_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
+            let tout = u.get("completion_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
+            self.tokens_in.fetch_add(tin, Ordering::Relaxed);
+            self.tokens_out.fetch_add(tout, Ordering::Relaxed);
+            self.calls.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     fn send(&self, messages: Vec<Value>) -> anyhow::Result<Value> {
@@ -120,7 +158,10 @@ impl LlmJsonClient {
         let mut last_err = anyhow::anyhow!("未调用");
         for attempt in 0..self.retries {
             match self.try_complete(&body) {
-                Ok(v) => return Ok(v),
+                Ok(v) => {
+                    self.accumulate_usage(&v);
+                    return Ok(v);
+                }
                 Err(e) => {
                     last_err = e;
                     if attempt + 1 < self.retries {

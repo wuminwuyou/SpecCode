@@ -2,8 +2,7 @@
 //! 任务原文直接作查询注入规约库卡片（壳+摘要），模型据此选择性 read(id) 精读核。
 
 use rusqlite::Connection;
-use spec_library::config::QueryConfig;
-use spec_library::retrieve::retrieve as lib_retrieve;
+use spec_library::v6::{v6_retrieve, V6Config, VocabData};
 
 /// 按 id 取条目正文——**不截断**，返回完整 body。
 ///
@@ -258,9 +257,9 @@ pub(crate) fn thin_index(
     task: &str,
     top_docs: usize,
     max_sections: usize,
+    vd: &VocabData,
 ) -> String {
-    let (hits, _missing, _clarify) =
-        lib_retrieve(conn, task, &QueryConfig::default()).unwrap_or_default();
+    let hits = v6_retrieve(conn, task, &V6Config::default(), vd);
     // 1) 从命中收集相关文档（按命中顺序去重，限 top_docs 个）
     let mut docs: Vec<String> = Vec::new();
     for h in &hits {
@@ -341,9 +340,14 @@ fn doc_of(id: &str) -> String {
     }
 }
 
-/// 教：任务原文检索规约库 → 返回（卡片列表, 注入文本）。
-pub(crate) fn teach(conn: &Connection, task: &str, max_teach: usize) -> (Vec<String>, String) {
-    let (hits, _missing, _clarify) = lib_retrieve(conn, task, &QueryConfig::default()).unwrap_or_default();
+/// 教：任务原文检索规约库（v6）→ 返回（卡片列表, 注入文本）。
+pub(crate) fn teach(
+    conn: &Connection,
+    task: &str,
+    max_teach: usize,
+    vd: &VocabData,
+) -> (Vec<String>, String) {
+    let hits = v6_retrieve(conn, task, &V6Config::default(), vd);
     let cards: Vec<String> = hits
         .iter()
         .take(max_teach)

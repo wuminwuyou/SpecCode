@@ -138,6 +138,7 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
     let mut top_k = 10usize;
     let mut cfg = QueryConfig::default();
     let mut use_v6 = false;
+    let mut stage0 = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -151,6 +152,10 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
                 cfg.multi_signal = false;
             }
             "--v6" => use_v6 = true,
+            "--stage0" => {
+                stage0 = true;
+                use_v6 = true;
+            }
             s if db.is_none() => db = Some(s.to_string()),
             s if query.is_none() => query = Some(s.to_string()),
             _ => {}
@@ -169,8 +174,22 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
         // 词表跟随规范库：以 library.db 所在目录为基准
         let lib_dir = std::path::Path::new(&db).parent().unwrap_or_else(|| std::path::Path::new("."));
         let vd = spec_library::v6::load_vocab_data(&sc.vocab_paths_for(lib_dir))?;
-        let hits = spec_library::v6::v6_retrieve(&conn, &query, &vcfg, &vd);
-        println!("== query (v6): {} ==", query);
+        let mut effective = query.clone();
+        if stage0 {
+            let llm = spec_library::vocab::LlmJsonClient::from_config()
+                .ok_or_else(|| anyhow::anyhow!("阶段 0 需要微模型 key（{}）", sc.llm.key_env))?;
+            let s0 = spec_library::stage0::stage0(&conn, &query, &llm, &vd)?;
+            println!("== 阶段 0 意图拆解 ==");
+            println!("  原任务: {}", query);
+            println!("  修正任务: {}", s0.corrected_task);
+            println!("  维度: {}", s0.dimension.as_deref().unwrap_or("（无）"));
+            println!("  子主题: {}", if s0.sub_topics.is_empty() { "（无）".into() } else { s0.sub_topics.join("、") });
+            println!("  目标文档: {}", if s0.target_docs.is_empty() { "（无）".into() } else { s0.target_docs.join(", ") });
+            println!();
+            effective = s0.corrected_task;
+        }
+        let hits = spec_library::v6::v6_retrieve(&conn, &effective, &vcfg, &vd);
+        println!("== query (v6{}): {} ==", if stage0 { " · 阶段0修正" } else { "" }, effective);
         if hits.is_empty() {
             println!("  无命中");
         } else {
@@ -297,14 +316,20 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     if let Some(v) = chunk_tokens {
         cfg.chunk_tokens = v;
     }
+    let start = std::time::Instant::now();
     let (hash, stats) = run_build(Path::new(&folder), &cfg, Path::new(&out_dir), llm.as_ref(), workers)?;
-    println!("== 规约库建库完成 ==");
+    let elapsed = start.elapsed();
+    let (tin, tout, calls) = llm.as_ref().map(|l| l.token_usage()).unwrap_or((0, 0, 0));
+    println!("== 建库完成报告 ==");
+    println!("  规范库: {}/library.db", out_dir);
     println!("  文档 {} · 章节 {} · 节点 {} · 边 {}", stats.docs, stats.sections, stats.nodes, stats.edges);
     println!("  build_hash: {}", hash);
     if build_only {
         println!("  （--build-only：仅确定性建库——无词表/概述/隐式边）");
     } else {
-        println!("  ✓ 完整流程完成（词表 + L1 概述 + 维度软信号 + 隐式边已生成）");
+        println!("  模型调用 {} 次 · 输入 {} tok · 输出 {} tok · 总 {} tok", calls, tin, tout, tin + tout);
+        println!("  ✓ 完整流程完成（词表 + L1 概述 + 维度软信号 + 隐式边）");
     }
+    println!("  耗时: {} m {} s", elapsed.as_secs() / 60, elapsed.as_secs() % 60);
     Ok(())
 }

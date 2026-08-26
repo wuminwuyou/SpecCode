@@ -15,6 +15,7 @@ pub mod model;
 pub mod overview;
 pub mod parse;
 pub mod retrieve;
+pub mod stage0;
 pub mod text;
 pub mod thesaurus;
 pub mod v6;

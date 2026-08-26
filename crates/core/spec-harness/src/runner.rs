@@ -181,6 +181,31 @@ fn run_harness_core(
         .library_path
         .as_ref()
         .and_then(|p| Connection::open(p).ok());
+    // 词表（v6 检索用）：跟随规范库（library.db 同目录），无则降级 2-gram
+    let vd: VocabData = cfg
+        .library_path
+        .as_ref()
+        .and_then(|p| {
+            let sc = SpecConfig::load().ok()?;
+            let lib_dir = Path::new(p).parent()?;
+            load_vocab_data(&sc.vocab_paths_for(lib_dir)).ok()
+        })
+        .unwrap_or_else(VocabData::empty);
+    // 阶段 0（可选，cfg.stage0）：任务意图拆解 + 方向指导（微模型）——corrected_task 作教/查询文本
+    let mut effective_task = task.to_string();
+    if cfg.stage0 {
+        if let (Some(conn), Some(llm)) = (&lib, spec_library::vocab::LlmJsonClient::from_config()) {
+            match spec_library::stage0::stage0(conn, task, &llm, &vd) {
+                Ok(s0) => {
+                    eprintln!("[stage0] 任务拆解: {} → {}", task, s0.corrected_task);
+                    effective_task = s0.corrected_task;
+                }
+                Err(e) => eprintln!("[stage0] 拆解失败（回退原文）: {}", e),
+            }
+        } else {
+            eprintln!("[stage0] 未配置微模型 key（{}）——阶段 0 跳过", cfg.library_path.is_some());
+        }
+    }
 
     // 阶段2 教：规约库查询注入（英文提示词压缩 token）
     let mut system = String::from(
@@ -205,16 +230,16 @@ fn run_harness_core(
          If you are answering, put the ENTIRE answer in the answer action's content field as one JSON string.\n",
     );
     if let Some(conn) = &lib {
-        let (cards, block) = teach(conn, task, cfg.max_teach);
+        let (cards, block) = teach(conn, &effective_task, cfg.max_teach, &vd);
         report.teach_count = cards.len();
         report.knowledge_hits = cards.len(); // 教命中计入知识
-        emit_event!(Event::Teach { query: task.to_string(), specs: cards });
+        emit_event!(Event::Teach { query: effective_task.clone(), specs: cards });
         system.push_str("\n## Project specs (teach)\n");
         system.push_str(&block);
         system.push('\n');
         // 薄索引：按任务过滤的文档导航（doc → 章节），模型快速定位信息位置、免发现型 query。
         // 与教互补：教给热门节（排名），薄索引给相关文档结构（可导航到兄弟节）。
-        let index = thin_index(conn, task, 5, 16);
+        let index = thin_index(conn, &effective_task, 5, 16, &vd);
         if !index.is_empty() {
             system.push_str(&index);
         }
@@ -231,7 +256,7 @@ fn run_harness_core(
     // A3 会话恢复：resume 时从断点 user prompt 继续（教重新注入，幂等）
     let mut user = match resume_user {
         Some(u) => u.to_string(),
-        None => task.to_string(),
+        None => effective_task.clone(),
     };
     // 渐进式读取计数 + 答太短门禁（只提示一次）
     let mut reads = 0usize;

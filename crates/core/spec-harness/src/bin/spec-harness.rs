@@ -31,6 +31,7 @@ fn main() -> anyhow::Result<()> {
                 i += 1;
                 cfg.project_root = args.get(i).cloned();
             }
+            "--stage0" => cfg.stage0 = true,
             "--max-turns" => {
                 i += 1;
                 cfg.max_turns = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(6);
