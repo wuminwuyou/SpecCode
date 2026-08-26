@@ -301,6 +301,7 @@ fn ext_bridge(query: &str, table: &ExtTable) -> Vec<String> {
 }
 
 /// 信号：{nid: (cover, density, kw, struct)}——cover=命中累加（受控词×2/扩展×1/2-gram×1）。
+/// `candidates=Some` 时只对候选节点算（P4 倒排定位；候选 = cover>0 节点，结果等价）。
 #[allow(clippy::type_complexity)]
 fn signals(
     conn: &Connection,
@@ -308,11 +309,22 @@ fn signals(
     ctrl: &[String],
     bgs: &HashSet<String>,
     ext: &[String],
+    candidates: Option<&HashSet<String>>,
 ) -> HashMap<String, (f64, f64, usize, usize)> {
     let mut out: HashMap<String, (f64, f64, usize, usize)> = HashMap::new();
     let queries: Vec<&String> = ctrl.iter().chain(ext.iter()).chain(bgs.iter()).collect();
-    if let Ok(mut st) = conn.prepare("SELECT id, name, overview, body, keywords FROM nodes") {
-        if let Ok(rows) = st.query_map([], |r| {
+    let (sql, params): (String, Box<dyn Iterator<Item = &str> + '_>) = match candidates {
+        Some(c) if !c.is_empty() => {
+            let ph = vec!["?"; c.len()].join(",");
+            (
+                format!("SELECT id, name, overview, body, keywords FROM nodes WHERE id IN ({})", ph),
+                Box::new(c.iter().map(|s| s.as_str())),
+            )
+        }
+        _ => ("SELECT id, name, overview, body, keywords FROM nodes".to_string(), Box::new(std::iter::empty())),
+    };
+    if let Ok(mut st) = conn.prepare(&sql) {
+        if let Ok(rows) = st.query_map(rusqlite::params_from_iter(params), |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, Option<String>>(1)?,
@@ -390,8 +402,10 @@ fn hits_of(conn: &Connection, picked: &[String]) -> Vec<V6Hit> {
     out
 }
 
-/// 查询信号（未 cap 的原始信号 {nid: (cover, density, kw, struct)}），供簇提取/消费复用
-/// 供簇提取/消费复用。
+/// 查询信号（未 cap 的原始信号 {nid: (cover, density, kw, struct)}），供簇提取/消费复用。
+///
+/// P4 加速：库含 `node_ngrams` 倒排表时，用查询词 n-gram 定位候选节点（O(log N) 替代全库遍历），
+/// 只对候选算信号（候选 = cover>0 节点，结果与全扫描等价）；无倒排表（旧库）降级全扫描。
 pub fn v6_signals(
     conn: &Connection,
     query: &str,
@@ -411,7 +425,47 @@ pub fn v6_signals(
             ext.extend(ext_bridge(query, &vd.ext));
         }
     }
-    signals(conn, &anc, &ctrl, &bgs, &ext)
+    let candidates = if node_ngrams_exists(conn) {
+        let ngrams: HashSet<String> = ctrl
+            .iter()
+            .chain(ext.iter())
+            .chain(bgs.iter())
+            .flat_map(|q| crate::text::ngrams_of(q))
+            .collect();
+        Some(query_candidates(conn, &ngrams))
+    } else {
+        None
+    };
+    signals(conn, &anc, &ctrl, &bgs, &ext, candidates.as_ref())
+}
+
+/// 倒排表存在性（新库有 node_ngrams；旧库/fixture 无 → 全扫描降级）。
+fn node_ngrams_exists(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='node_ngrams'",
+        [],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// 倒排候选：命中任一查询词 n-gram 的 node_id 集合。
+fn query_candidates(conn: &Connection, ngrams: &HashSet<String>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    if ngrams.is_empty() {
+        return out;
+    }
+    let ph = vec!["?"; ngrams.len()].join(",");
+    let sql = format!("SELECT DISTINCT node_id FROM node_ngrams WHERE ngram IN ({})", ph);
+    if let Ok(mut st) = conn.prepare(&sql) {
+        let params = rusqlite::params_from_iter(ngrams.iter().map(|s| s.as_str()));
+        if let Ok(rows) = st.query_map(params, |r| r.get::<_, String>(0)) {
+            for r in rows.flatten() {
+                out.insert(r);
+            }
+        }
+    }
+    out
 }
 
 /// v6 检索主函数。词表数据由调用方按 spec-config 加载传入。

@@ -53,6 +53,11 @@ CREATE TABLE extension(            -- 拓展表（查询桥，P1）
 );
 CREATE VIRTUAL TABLE nodes_fts USING fts5(name, keywords, summary, overview, body);
 CREATE VIRTUAL TABLE nodes_fts_vocab USING fts5vocab(nodes_fts, 'row');
+CREATE TABLE node_ngrams(          -- 字符倒排索引（P4，§4.2 计算量优化：O(log N) 替代全库遍历）
+  ngram TEXT NOT NULL,
+  node_id TEXT NOT NULL,
+  PRIMARY KEY(ngram, node_id)
+);
 ";
 
 #[derive(Debug, Clone)]
@@ -75,20 +80,26 @@ pub fn build_index(
     if std::path::Path::new(db_path).exists() {
         std::fs::remove_file(db_path).ok();
     }
-    let conn = Connection::open(db_path)?;
+    let mut conn = Connection::open(db_path)?;
     conn.execute_batch(SCHEMA)?;
-
+    // 单事务包裹全部写入（node_ngrams 倒排量大，逐条自动提交会极慢）；
+    // 预编译语句复用（逐条 prepare 也极慢）。tx/ng_st 生命周期限于 block，释放后 conn 供 gather_stats。
     let mut entries: Vec<&Entry> = docs.iter().chain(sections.iter()).collect();
     entries.sort_by(|a, b| a.id.cmp(&b.id));
+    {
+        let tx = conn.transaction()?;
+        let mut ng_st = tx.prepare(
+            "INSERT OR IGNORE INTO node_ngrams(ngram, node_id) VALUES(?1,?2)",
+        )?;
 
-    for e in &entries {
-        let name = preprocess_for_fts(&e.name, true);
+        for e in &entries {
+            let name = preprocess_for_fts(&e.name, true);
         let keywords = preprocess_for_fts(&e.keywords, true);
         let summary = preprocess_for_fts(&e.summary, true);
         let overview = preprocess_for_fts(e.overview.as_deref().unwrap_or(""), true);
         let body = preprocess_for_fts(&e.body, true);
         let tokens = crate::text::token_count(&e.body);
-        conn.execute(
+        tx.execute(
             "INSERT INTO nodes(id,kind,dimension,name,path,strength,priority,
              parent,prev,next,parent_shell,prev_shell,next_shell,anchor,keywords,summary,
              overview,body,tokens,confidence,classified_by,level)
@@ -101,22 +112,30 @@ pub fn build_index(
                 e.confidence, e.classified_by, e.level,
             ],
         )?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO nodes_fts(rowid,name,keywords,summary,overview,body) VALUES(?1,?2,?3,?4,?5,?6)",
             rusqlite::params![
-                conn.last_insert_rowid(), name, keywords, summary, overview, body
+                tx.last_insert_rowid(), name, keywords, summary, overview, body
             ],
         )?;
+        // 字符倒排索引（P4）：节点文本 n-gram → node_id（查询加速，保等价）
+        let node_text = format!("{} {} {}", e.name, e.overview.as_deref().unwrap_or(""), e.body);
+        for ng in crate::text::ngrams_of(&node_text) {
+            ng_st.execute(rusqlite::params![ng, e.id])?;
+        }
     }
 
-    for e in edges {
-        conn.execute(
-            "INSERT OR IGNORE INTO edges(from_id,to_id,type,source,granularity,hint)
-             VALUES(?1,?2,?3,?4,?5,?6)",
-            rusqlite::params![e.from, e.to, e.ty, e.source, e.granularity, e.hint],
-        )?;
-    }
+        for e in edges {
+            tx.execute(
+                "INSERT OR IGNORE INTO edges(from_id,to_id,type,source,granularity,hint)
+                 VALUES(?1,?2,?3,?4,?5,?6)",
+                rusqlite::params![e.from, e.to, e.ty, e.source, e.granularity, e.hint],
+            )?;
+        }
 
+        drop(ng_st); // 释放对 tx 的借用，允许 commit move
+        tx.commit()?;
+    } // tx drop，释放 conn
     let build_hash = compute_build_hash(&entries, edges);
     let stats = gather_stats(&conn, docs, sections, edges);
     Ok((build_hash, stats))

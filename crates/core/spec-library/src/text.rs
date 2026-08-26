@@ -73,6 +73,34 @@ pub fn tokenize(text: &str, cjk: bool) -> Vec<String> {
     tokens
 }
 
+/// 字符 n-gram 集（P4 倒排索引 + 查询词定位，§4.2 计算量优化）：
+/// CJK 单字符 + CJK 相邻 2 字 + ASCII 相邻 2 字符（小写）。
+/// 节点命中查询词 q（子串）→ q 的 n-gram ⊆ 节点 n-gram → 倒排候选等价 cover>0。
+pub fn ngrams_of(text: &str) -> std::collections::HashSet<String> {
+    use std::collections::HashSet;
+    let mut out = HashSet::new();
+    let chars: Vec<char> = text.chars().collect();
+    for i in 0..chars.len() {
+        let c = chars[i];
+        if is_cjk(c) {
+            out.insert(c.to_string());
+            if i + 1 < chars.len() && is_cjk(chars[i + 1]) {
+                out.insert(format!("{}{}", c, chars[i + 1]));
+            }
+        } else if c.is_ascii_alphanumeric() {
+            if i + 1 < chars.len() && chars[i + 1].is_ascii_alphanumeric() {
+                let pair = format!(
+                    "{}{}",
+                    c.to_ascii_lowercase(),
+                    chars[i + 1].to_ascii_lowercase()
+                );
+                out.insert(pair);
+            }
+        }
+    }
+    out
+}
+
 /// FTS 预切：token 空格连接（过滤停用词）。
 pub fn preprocess_for_fts(text: &str, cjk: bool) -> String {
     let sw = stopwords();
