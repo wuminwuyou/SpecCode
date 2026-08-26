@@ -188,22 +188,13 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
             println!();
             effective = s0.corrected_task;
         }
-        let hits = spec_library::v6::v6_retrieve(&conn, &effective, &vcfg, &vd);
+        // 消费协议 v2：YAML 条目（单节点壳 / 簇壳，含 brief/key_points 判真材料 + sections 导航）
+        let yamls = spec_library::cluster::retrieve_cluster_yaml(&conn, &effective, &vcfg, &vd, top_k);
         println!("== query (v6{}): {} ==", if stage0 { " · 阶段0修正" } else { "" }, effective);
-        if hits.is_empty() {
+        if yamls.is_empty() {
             println!("  无命中");
         } else {
-            println!("  | rank | id | 维度 | 名称 |");
-            println!("  |---|---|---|---|");
-            for (i, h) in hits.iter().enumerate() {
-                println!(
-                    "  | {} | {} | {} | {} |",
-                    i + 1,
-                    h.id,
-                    h.dimension.as_deref().unwrap_or("∅"),
-                    h.name
-                );
-            }
+            println!("{}", yamls.join("\n"));
         }
         return Ok(());
     }
