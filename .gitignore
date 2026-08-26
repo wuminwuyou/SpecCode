@@ -32,3 +32,8 @@ _p4_test*/
 .claude/
 .gstack/
 spec-library/index/
+
+# harness/spec-tui 临时日志
+harness_context.log
+harness_events.jsonl
+*.jsonl
