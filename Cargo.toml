@@ -17,6 +17,11 @@ members = [
 
 resolver = "2"
 
+# charmed-bubbletea 本地 fork：patch 渲染器为逐行 diff（无 Clear(All) 全屏清空，
+# 根治闪烁 + scrollback 重复帧）。见 vendor/charmed-bubbletea/src/program.rs render()。
+[patch.crates-io]
+charmed-bubbletea = { path = "vendor/charmed-bubbletea" }
+
 [workspace.package]
 edition = "2021"
 version = "0.1.0"

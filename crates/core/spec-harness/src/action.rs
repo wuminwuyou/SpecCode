@@ -1,5 +1,5 @@
 //! LLM 动作协议：模型输出的 JSON action → 结构化 Action。
-//! 对应系统提示词中的工具动作（query/read/plan/write/exempt/answer/done）。
+//! 对应系统提示词中的工具动作（query/read/plan/bash/write/exempt/answer/done）。
 
 /// 模型输出的结构化动作。
 #[derive(Debug)]
@@ -8,6 +8,7 @@ pub enum Action {
     Query { query: String },
     Read { id: String },        // 核查询：按条目 id 精确取 body（模型按壳选择性精读）
     Plan { content: String },
+    Bash { command: String },   // 受限 shell 执行（project_root 沙箱 + deny-list + 超时）
     Exempt { path: String, reason: String },
     Answer { content: String }, // 问答任务：直接综合回答（不进入 plan/write）
     Done { summary: String },
@@ -109,6 +110,11 @@ fn parse_one_action(v: &serde_json::Value) -> Action {
         "plan" => {
             let content = v.get("content").and_then(|c| c.as_str()).unwrap_or("").to_string();
             Action::Plan { content }
+        }
+        "bash" => {
+            let command = v.get("command").and_then(|c| c.as_str()).unwrap_or("").to_string();
+            if command.is_empty() { return Action::None; }
+            Action::Bash { command }
         }
         "exempt" => {
             let path = v.get("path").and_then(|p| p.as_str()).unwrap_or("").to_string();

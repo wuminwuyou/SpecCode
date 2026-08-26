@@ -36,6 +36,8 @@ pub struct HarnessConfig {
     pub dry_run: bool,          // true = 不实际写磁盘（测试用）
     pub project_root: Option<String>, // 写路径防逃逸（工具自约束）
     pub knowledge_threshold: usize,  // 计划门禁：制定 plan 前累计知识命中阈值（教 + query 工具）
+    pub require_plan: bool,    // 计划门禁：write 前置 plan 硬门禁（未 plan_accepted 就 write → 拦）
+    pub research_required: bool, // 计划门禁：plan 要求 ≥1 次主动检索（query/read 工具调用），防靠壳幻觉
     pub exempt_mode: ExemptMode,     // 豁免审批模式（MVP D3：agent 不能自豁免，架构师决定）
 }
 
@@ -49,6 +51,8 @@ impl Default for HarnessConfig {
             dry_run: false,
             project_root: None,
             knowledge_threshold: 1,
+            require_plan: true,
+            research_required: true,
             exempt_mode: ExemptMode::Prompt,
         }
     }

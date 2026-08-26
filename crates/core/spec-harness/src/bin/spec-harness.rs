@@ -87,15 +87,20 @@ fn main() -> anyhow::Result<()> {
         report.elapsed_ms, total_tokens
     );
     println!(
-        "  轮次: {} · 拦 {} · 写 {} · 教注入 {} · 知识命中 {} · 计划接受 {} · 豁免批准 {}",
+        "  轮次: {} · 拦 {} · 写 {} · bash {} · 教注入 {} · 知识命中 {} · 主动检索 {} · 计划接受 {} · 豁免批准 {}",
         report.turns,
         report.blocked,
         report.written,
+        report.bash_calls,
         report.teach_count,
         report.knowledge_hits,
+        report.research_calls,
         report.plan_accepted,
         report.exempt_count
     );
+    if let Some(p) = &report.plan_path {
+        println!("  计划落盘: {}", p);
+    }
     for e in &report.events {
         match e {
             Event::Teach { query, specs } => {
@@ -138,6 +143,10 @@ fn main() -> anyhow::Result<()> {
             }
             Event::Read { id, body } => {
                 println!("\n[核读] {}:\n{}", id, body);
+            }
+            Event::Bash { command, output, exit_code } => {
+                println!("\n[bash] $ {} (exit {})", command, exit_code);
+                println!("  {}", output.trim());
             }
             Event::Answer { content } => {
                 println!("\n[回答] {}", content);

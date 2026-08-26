@@ -17,6 +17,7 @@ pub enum Event {
     Block { path: String, violations: Vec<CodeViolation>, feedback: String },
     Exempt { path: String, approved: bool, reason: String },
     Write { path: String, violations: Vec<CodeViolation> },
+    Bash { command: String, output: String, exit_code: i32 }, // 受限 shell 执行（输出/exit code 喂回模型）
     Answer { content: String },     // 问答任务：直接回答（不进入 plan/write）
     Done { summary: String },
 }
@@ -37,7 +38,10 @@ pub struct Report {
     pub written: usize,
     pub teach_count: usize,
     pub plan_accepted: bool,
+    pub plan_path: Option<String>, // 被接受的 plan 落盘路径（spec-kit 式，{project_root}/.speccode/tasks/<feature>/plan.md）
     pub knowledge_hits: usize, // 教命中 + query 工具命中
+    pub research_calls: usize, // 主动检索计数（query/read 工具调用）——计划门禁"主动研究证据"
+    pub bash_calls: usize,     // bash 工具调用计数
     pub exempt_count: usize,   // 批准的豁免数
     pub exemptions: Vec<(String, String)>, // 运行时豁免 (from_comp, to_comp)
     pub written_files: Vec<(String, String)>, // 写入的文件 (path, content)（A4 converge 用）
@@ -77,6 +81,9 @@ pub fn event_to_json(e: &Event) -> serde_json::Value {
             json!({"type": "write", "path": path, "violations": vs})
         }
         Event::Read { id, body } => json!({"type": "read", "id": id, "body": body}),
+        Event::Bash { command, output, exit_code } => {
+            json!({"type": "bash", "command": command, "output": output, "exit_code": exit_code})
+        }
         Event::Answer { content } => json!({"type": "answer", "content": content}),
         Event::Done { summary } => json!({"type": "done", "summary": summary}),
     }

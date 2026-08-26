@@ -62,7 +62,7 @@ fn main() -> anyhow::Result<()> {
 
     // --project：解析单一源（.speccode/library.db + architecture.yaml）
     // 相对路径相对 ArchitectPilot 根（或 cwd 兜底）——从任何位置跑都能找到测试集
-    let (resolved_lib, resolved_arch) = match &project {
+    let (resolved_lib, resolved_arch, project_dir) = match &project {
         Some(dir) => {
             let d = resolve_project_dir(dir);
             let lib_p = d.join(".speccode/library.db");
@@ -78,9 +78,10 @@ fn main() -> anyhow::Result<()> {
                 } else {
                     arch
                 },
+                Some(d),
             )
         }
-        None => (library, arch),
+        None => (library, arch, None),
     };
 
     let mut llm_cfg = LlmConfig::default();
@@ -97,6 +98,18 @@ fn main() -> anyhow::Result<()> {
     let mut cfg = HarnessConfig::default();
     cfg.library_path = resolved_lib;
     cfg.arch_path = resolved_arch;
+    // 写路径根：--project 目录；未指定时兜底 cwd。
+    // 模型输出相对 project_root（如 src/app/... → {project}/src/app/...），
+    // 否则从 SpecCode 目录启动会把 Agent 生成的文件写进 workspace 根。
+    cfg.project_root = Some(
+        project_dir
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| {
+                std::env::current_dir()
+                    .map(|d| d.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            }),
+    );
     // 多轮对话：每个任务内 Q&A 需多次 query/read/answer，默认放宽到 12（与 spec-server 一致）
     cfg.max_turns = max_turns.unwrap_or(12);
     // 核读 body 不截断（完整返回；空容器递归聚合子树）——见 spec-harness teach::entry_body

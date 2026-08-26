@@ -80,6 +80,7 @@ struct tempdir_guard {
 fn t1_before_toolcall_blocks_violating_write() {
     let mock = MockLlmClient::new(vec![violating_write()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦约束拦截，不涉 plan 门禁
     c.max_turns = 2;
     let r = run_harness(&mock, &c, "新增一个 domain 认证服务");
     assert!(r.blocked >= 1, "应拦截违规写，实际 blocked={}", r.blocked);
@@ -264,10 +265,11 @@ fn t_whole_doc_read_strips_low_value_sections() {
     std::fs::create_dir_all(&dir).unwrap();
     let md = dir.join("spec.md");
     let fill = "规约正文内容，用于测试低密度节剥离机制是否正常工作。".repeat(15);
+    // 嵌套结构：父节 doc:spec:s1（概述）有 3 个子节；整篇文档读取已被拦截，改测父节聚合
     std::fs::write(
         &md,
         format!(
-            "# 测试文档\n\n## 1. 功能描述\n{fill}\n\n## 2. 技术实现\n{fill}\n\n## 3. 变更记录\n| 日期 | 版本 | 变更内容 |\n|---|---|---|\n| 2026-08-21 | v1.0 | 创建 |\n"
+            "# 测试文档\n\n## 1. 概述\n\n### 1.1 功能描述\n{fill}\n\n### 1.2 技术实现\n{fill}\n\n### 1.3 变更记录\n| 日期 | 版本 | 变更内容 |\n|---|---|---|\n| 2026-08-21 | v1.0 | 创建 |\n"
         ),
     )
     .unwrap();
@@ -276,7 +278,7 @@ fn t_whole_doc_read_strips_low_value_sections() {
     let _ = spec_library::build::run_build(&dir, &spec_library::build::BuildConfig::default(), &dir);
 
     let done_long = r#"{"tool":"done","summary":"完整多段回答内容，覆盖功能描述与技术实现等全部要点，内容完整详实。完整多段回答。"}"#.to_string();
-    let mock = MockLlmClient::new(vec![r#"{"tool":"read","id":"spec"}"#.to_string(), done_long]);
+    let mock = MockLlmClient::new(vec![r#"{"tool":"read","id":"doc:spec:s1"}"#.to_string(), done_long]);
     let mut c = cfg(false);
     c.library_path = Some(db_s);
     c.max_turns = 3;
@@ -313,6 +315,7 @@ fn t_batch_read_capped_at_five() {
 fn t3_after_tool_call_write_validate() {
     let mock = MockLlmClient::new(vec![compliant_write()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦写后校验，不涉 plan 门禁
     c.max_turns = 2;
     let r = run_harness(&mock, &c, "新增一个合规 domain 服务");
     assert!(r.written >= 1, "合规写应通过，实际 written={}", r.written);
@@ -328,6 +331,7 @@ fn t3_after_tool_call_write_validate() {
 fn t4_compliant_write_passes_not_blocked() {
     let mock = MockLlmClient::new(vec![compliant_write()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦合规写放行，不涉 plan 门禁
     c.max_turns = 2;
     let r = run_harness(&mock, &c, "新增合规 domain 服务");
     assert_eq!(r.blocked, 0, "合规写不应被拦");
@@ -338,6 +342,7 @@ fn t4_compliant_write_passes_not_blocked() {
 fn t5_feedback_loop_block_then_retry_passes() {
     let mock = MockLlmClient::new(vec![violating_write(), compliant_write(), done()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦拦→自纠反馈回路，不涉 plan 门禁
     c.max_turns = 4;
     let r = run_harness(&mock, &c, "新增 domain 服务（第一次违规，调整后合规）");
     assert!(r.blocked >= 1, "第一轮应被拦");
@@ -385,6 +390,7 @@ fn t8_long_task_knowledge_from_teach_plan_passes() {
     let mock = MockLlmClient::new(vec![plan("实现功耗优化")]);
     let mut c = cfg(false);
     c.library_path = Some(db);
+    c.research_required = false; // 本测试验证「教命中即知识」，不要求主动检索
     let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
     assert!(r.teach_count > 0, "长句任务教应命中，teach_count={}", r.teach_count);
     assert!(r.plan_accepted, "教知识充足，plan 应通过");
@@ -433,6 +439,7 @@ fn t11_plan_then_write_violating_blocked() {
     let mock = MockLlmClient::new(vec![plan("实现认证服务"), violating_write()]);
     let mut c = cfg(true);
     c.library_path = Some(db);
+    c.research_required = false; // 本测试聚焦 plan 后写违规拦，不要求主动检索
     c.max_turns = 4;
     let r = run_harness(&mock, &c, "在 domain 新增认证服务，需要 import 上层组件");
     assert!(r.plan_accepted, "教知识充足，plan 应通过");
@@ -448,6 +455,14 @@ fn plan(content: &str) -> String {
     format!(r#"{{"tool":"plan","content":"{}"}}"#, content)
 }
 
+fn bash(cmd: &str) -> String {
+    format!(r#"{{"tool":"bash","command":"{}"}}"#, cmd)
+}
+
+fn read_id(id: &str) -> String {
+    format!(r#"{{"tool":"read","id":"{}"}}"#, id)
+}
+
 // ---------- 阶段 A：豁免审批闭环 / 事件流 / 会话 / converge ----------
 
 const AUTH_PATH: &str = "test/UnibridgeBackend/src/main/java/com/unibridge/backend/domain/auth/NewAuthService.java";
@@ -461,6 +476,7 @@ fn t12_exempt_approve_then_retry_passes() {
     // A1 豁免审批闭环：违规写 → 请求豁免 → 架构师批准 → 重试放行
     let mock = MockLlmClient::new(vec![violating_write(), exempt_action(), violating_write(), done()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦豁免审批闭环，不涉 plan 门禁
     c.exempt_mode = spec_harness::ExemptMode::Approve;
     c.max_turns = 5;
     let r = run_harness(&mock, &c, "新增 domain 服务");
@@ -474,6 +490,7 @@ fn t13_exempt_reject_still_blocked() {
     // A1 豁免拒绝：仍拦，written=0
     let mock = MockLlmClient::new(vec![violating_write(), exempt_action(), violating_write(), done()]);
     let mut c = cfg(true);
+    c.require_plan = false; // 本测试聚焦豁免拒绝，不涉 plan 门禁
     c.exempt_mode = spec_harness::ExemptMode::Reject;
     c.max_turns = 5;
     let r = run_harness(&mock, &c, "新增 domain 服务");
@@ -525,6 +542,7 @@ fn t16_converge_gap_report() {
     let mock = MockLlmClient::new(vec![content.to_string(), done()]);
     let mut c = cfg(false);
     c.library_path = Some(db);
+    c.require_plan = false; // 本测试聚焦 converge 关键词覆盖，不涉 plan 门禁
     c.exempt_mode = spec_harness::ExemptMode::Approve;
     let r = run_harness(&mock, &c, "实现功耗优化");
     assert!(r.written >= 1, "应有写入");
@@ -532,4 +550,334 @@ fn t16_converge_gap_report() {
     assert!(!covered.is_empty(), "converge 应报告覆盖的规约关键词");
     // 写内容含「功耗」「优化」→ 教卡片（功耗优化）关键词应被覆盖
     assert!(covered.contains(&"功耗".to_string()), "应覆盖「功耗」");
+}
+
+#[test]
+fn t17_writes_land_in_project_root_not_cwd() {
+    // 回归：模型相对路径（src/...）应写入 project_root 下，而非按 cwd 解析
+    // （否则从 SpecCode 目录启动 TUI，Agent 生成的文件会污染 workspace 根）
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_write_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    let mock = MockLlmClient::new(vec![
+        r#"{"tool":"write","path":"src/app/X.ts","content":"export const x = 1;\n"}"#.to_string(),
+        done(),
+    ]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = false; // 真写盘验证落点
+    c.project_root = Some(root.clone());
+    c.require_plan = false; // 本测试聚焦写落盘位置，不涉 plan 门禁
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "创建 src 结构");
+    assert_eq!(r.written, 1, "应写入 1 个文件，实际 {}", r.written);
+    let expected = Path::new(&root).join("src/app/X.ts");
+    assert!(
+        expected.is_file(),
+        "文件应写到 project_root/src/app/X.ts，实际缺失: {}",
+        expected.display()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn t18_relative_parent_escape_blocked_in_project() {
+    // .. 逃逸：project_root 下相对路径含 .. → 拦
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_escape_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    let mock = MockLlmClient::new(vec![
+        r#"{"tool":"write","path":"../../evil/x.ts","content":"export const x = 1;\n"}"#.to_string(),
+        done(),
+    ]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = true;
+    c.project_root = Some(root.clone());
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "逃逸写");
+    assert!(r.blocked >= 1, "含 .. 的逃逸写应被拦截，实际 blocked={}", r.blocked);
+    assert_eq!(r.written, 0, "逃逸写不应落盘");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------- 计划门禁补齐（2026-08-24）：write 前置 plan + 主动研究证据 ----------
+
+#[test]
+fn t19_write_before_plan_blocked() {
+    // 计划门禁：无 plan 直接 write → 拦（require_plan 默认 true）
+    let (db, _g) = temp_library("功耗优化");
+    let mock = MockLlmClient::new(vec![
+        r#"{"tool":"write","path":"src/app/X.ts","content":"export const x = 1;\n"}"#.to_string(),
+        done(),
+    ]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
+    assert!(!r.plan_accepted, "未 plan 不应有 plan_accepted");
+    assert_eq!(r.written, 0, "未 plan 的 write 不应落盘");
+    assert!(r.blocked >= 1, "未 plan 的 write 应被拦，实际 blocked={}", r.blocked);
+    let fb = r.events.iter().find_map(|e| match e {
+        Event::PlanBlock { feedback } => Some(feedback.clone()),
+        _ => None,
+    });
+    assert!(fb.unwrap_or_default().contains("must plan"), "write 被拦反馈应要求先 plan");
+}
+
+#[test]
+fn t20_query_plan_write_passes() {
+    // 完整流程：query（主动检索+知识）→ plan → write → 通过
+    let (db, _g) = temp_library("功耗优化");
+    let mock = MockLlmClient::new(vec![
+        query("功耗 优化"),
+        plan("实现功耗优化"),
+        r#"{"tool":"write","path":"src/optimize.ts","content":"export const optimize = 1;\n"}"#.to_string(),
+        done(),
+    ]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 5;
+    let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
+    assert!(r.knowledge_hits >= 1, "query 应获取知识");
+    assert!(r.research_calls >= 1, "query 应计入主动检索");
+    assert!(r.plan_accepted, "知识+主动检索后 plan 应通过");
+    assert_eq!(r.written, 1, "plan 后 write 应放行");
+    assert_eq!(r.blocked, 0, "正常流程不应被拦");
+}
+
+#[test]
+fn t21_plan_requires_active_research() {
+    // 主动研究证据：教命中（knowledge 够）但无 query/read → plan 拦；query 后通过
+    let (db, _g) = temp_library("功耗优化");
+    let mock = MockLlmClient::new(vec![
+        plan("先写代码"),        // 第一次：教命中但无主动检索 → 拦
+        query("功耗 优化"),      // 主动检索
+        plan("按规约实现"),      // 第二次：通过
+    ]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 5;
+    let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
+    assert!(r.teach_count > 0, "教应命中（knowledge 来自教），teach_count={}", r.teach_count);
+    assert!(r.research_calls >= 1, "query 应计入主动检索");
+    assert!(r.plan_accepted, "主动检索后 plan 应通过");
+    assert!(r.blocked >= 1, "第一次 plan 应被拦（无主动检索），实际 blocked={}", r.blocked);
+    let fb = r.events.iter().find_map(|e| match e {
+        Event::PlanBlock { feedback } => Some(feedback.clone()),
+        _ => None,
+    });
+    assert!(fb.unwrap_or_default().contains("active research"), "plan 被拦反馈应要求主动检索");
+}
+
+#[test]
+fn t22_write_gate_recovers_after_plan() {
+    // write 被拦（无 plan）→ query+plan → write 通过（模型自纠恢复）
+    let (db, _g) = temp_library("功耗优化");
+    let mock = MockLlmClient::new(vec![
+        r#"{"tool":"write","path":"src/optimize.ts","content":"export const optimize = 1;\n"}"#.to_string(), // 拦
+        query("功耗 优化"),
+        plan("按规约实现"),
+        r#"{"tool":"write","path":"src/optimize.ts","content":"export const optimize = 2;\n"}"#.to_string(), // 放行
+        done(),
+    ]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 6;
+    let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
+    assert!(r.blocked >= 1, "第一次 write 应被拦（无 plan），实际 blocked={}", r.blocked);
+    assert!(r.plan_accepted, "query+plan 后 plan 应通过");
+    assert_eq!(r.written, 1, "plan 后的 write 应放行");
+    let fb = r.events.iter().find_map(|e| match e {
+        Event::PlanBlock { feedback } => Some(feedback.clone()),
+        _ => None,
+    });
+    assert!(fb.unwrap_or_default().contains("must plan"), "write 被拦反馈应要求先 plan");
+}
+
+#[test]
+fn t23_plan_persisted_under_project_root() {
+    // 回归：plan 落盘必须相对 project_root（{root}/.speccode/tasks/<feature>/plan.md），
+    // 否则从 SpecCode 启动会把 plan 写进 workspace 根的 .speccode（同 write 路径 bug）。
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_plan_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    let (db, _g) = temp_library("功耗优化");
+    let mock = MockLlmClient::new(vec![plan("实现功耗优化"), done()]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = false; // 真写盘验证 plan 落点
+    c.library_path = Some(db);
+    c.project_root = Some(root.clone());
+    c.research_required = false; // 教命中即知识，plan 通过
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "我需要做功耗优化，请制定实现计划");
+    assert!(r.plan_accepted, "教知识充足，plan 应通过");
+    let pp = r.plan_path.expect("plan 应落盘并记录路径");
+    assert!(pp.starts_with(&root), "plan 应落在 project_root 下，实际: {}", pp);
+    assert!(pp.contains(".speccode/tasks"), "plan 应在 .speccode/tasks 下，实际: {}", pp);
+    assert!(Path::new(&pp).is_file(), "plan.md 应实际落盘: {}", pp);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------- bash 工具（2026-08-24）：受限 shell 执行 ----------
+
+#[test]
+fn t24_bash_creates_dir_in_project_root() {
+    // bash 在 project_root 沙箱内执行：mkdir 创建目录到 project_root 下
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_bash_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    let mock = MockLlmClient::new(vec![bash("mkdir -p src/app"), done()]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = false;
+    c.project_root = Some(root.clone());
+    c.require_plan = false;
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "创建 src");
+    assert!(
+        Path::new(&root).join("src/app").is_dir(),
+        "bash 应创建 project_root 下目录: {}",
+        Path::new(&root).join("src/app").display()
+    );
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Bash { output, exit_code, .. } => Some((output.clone(), *exit_code)),
+        _ => None,
+    });
+    let (out, code) = ev.expect("应有 Bash 事件");
+    assert_eq!(code, 0, "mkdir exit 应为 0，输出: {}", out);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn t25_bash_dangerous_blocked() {
+    // 危险命令 deny：rm -rf / 被拦，不执行
+    let mock = MockLlmClient::new(vec![bash("rm -rf /"), done()]);
+    let mut c = HarnessConfig::default();
+    c.require_plan = false;
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "危险命令");
+    assert!(r.blocked >= 1, "危险 bash 应被拦");
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Bash { output, exit_code, .. } => Some((output.clone(), *exit_code)),
+        _ => None,
+    });
+    let (out, code) = ev.expect("应有 Bash 事件");
+    assert_eq!(code, -1, "被拦 bash exit 应为 -1");
+    assert!(out.contains("denied"), "输出应含 denied，实际: {}", out);
+}
+
+#[test]
+fn t26_bash_runs_in_project_root_cwd() {
+    // 沙箱 cwd：命令相对 project_root 执行（marker 文件可访问）
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_bash_cwd_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    std::fs::write(Path::new(&root).join("MARKER.txt"), "x").unwrap();
+    let mock = MockLlmClient::new(vec![bash("test -f MARKER.txt && echo FOUND_IN_ROOT"), done()]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = false;
+    c.project_root = Some(root.clone());
+    c.require_plan = false;
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "验证 cwd");
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Bash { output, exit_code, .. } => Some((output.clone(), *exit_code)),
+        _ => None,
+    });
+    let (out, code) = ev.expect("应有 Bash 事件");
+    assert_eq!(code, 0, "test -f 应成功，输出: {}", out);
+    assert!(out.contains("FOUND_IN_ROOT"), "cwd 应是 project_root，实际: {}", out);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn t27_bash_requires_plan() {
+    // plan 门禁：未 plan 直接 bash → 拦（防 echo>file 绕过 check_write）
+    let mock = MockLlmClient::new(vec![bash("ls"), done()]);
+    let mut c = HarnessConfig::default();
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "未 plan 直接 bash");
+    assert!(r.blocked >= 1, "未 plan 的 bash 应被拦");
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Bash { output, exit_code, .. } => Some((output.clone(), *exit_code)),
+        _ => None,
+    });
+    let (out, code) = ev.expect("应有 Bash 事件");
+    assert_eq!(code, -1, "被拦 bash exit 应为 -1");
+    assert!(out.contains("must plan"), "反馈应要求先 plan，实际: {}", out);
+}
+
+#[test]
+fn t28_bash_dry_run_skipped() {
+    // dry_run：不实际执行
+    let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("spec_harness_bash_dry_{}_{}", std::process::id(), n));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    let mock = MockLlmClient::new(vec![bash("mkdir -p src/dry"), done()]);
+    let mut c = HarnessConfig::default();
+    c.dry_run = true;
+    c.project_root = Some(root.clone());
+    c.require_plan = false;
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "dry run bash");
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Bash { output, .. } => Some(output.clone()),
+        _ => None,
+    });
+    let out = ev.expect("应有 Bash 事件");
+    assert!(out.contains("dry-run"), "dry_run 应提示未执行，实际: {}", out);
+    assert!(!Path::new(&root).join("src/dry").exists(), "dry_run 不应实际建目录");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------- read 整篇文档拦截（2026-08-24）：只允许叶节 doc:X:sN ----------
+
+#[test]
+fn t29_whole_doc_read_rejected() {
+    // 整篇文档读取拦截：doc:spec 是 document 容器（聚合全子树，过量读主因）→ 拒绝
+    let (db, _g) = temp_library_big("技术路线");
+    let mock = MockLlmClient::new(vec![read_id("doc:spec"), done()]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "读取整篇文档");
+    // 不应产生整篇文档的 Read 事件
+    assert!(
+        !r.events.iter().any(|e| matches!(e, Event::Read { id, .. } if id == "doc:spec")),
+        "整篇文档 read 应被拒，不应产生 Read 事件"
+    );
+    // 拒绝反馈应喂回模型（下一轮 user message）
+    let user2 = &mock.user_prompts.borrow()[1];
+    assert!(
+        user2.contains("Read rejected"),
+        "拒绝反馈应喂回模型，实际: {}",
+        user2.chars().take(60).collect::<String>()
+    );
+}
+
+#[test]
+fn t30_leaf_section_read_works() {
+    // 叶节读取正常：doc:spec:s1 是 section（叶）→ 返回 body
+    let (db, _g) = temp_library_big("技术路线");
+    let mock = MockLlmClient::new(vec![read_id("doc:spec:s1"), done()]);
+    let mut c = cfg(false);
+    c.library_path = Some(db);
+    c.max_turns = 3;
+    let r = run_harness(&mock, &c, "读叶节");
+    let ev = r.events.iter().find_map(|e| match e {
+        Event::Read { id, body } if id == "doc:spec:s1" => Some(body.clone()),
+        _ => None,
+    });
+    assert!(ev.is_some(), "叶节 read 应产生 Read 事件");
+    assert!(!ev.unwrap().is_empty(), "叶节 body 不应为空");
 }

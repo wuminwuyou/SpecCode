@@ -150,6 +150,15 @@ fn entry_rows(model: &SpecTuiModel) -> Vec<Row> {
                 };
                 out.push((format!("{mark} {path} · {reason}"), color));
             }
+            Entry::Bash { command, output, exit_code } => {
+                out.push((format!("❯ {command}"), p.accent));
+                let preview: String = output.chars().take(500).collect();
+                for line in preview.lines() {
+                    out.push((line.to_string(), p.muted));
+                }
+                let exit_color = if *exit_code == 0 { p.accent } else { p.error };
+                out.push((format!("exit {exit_code}"), exit_color));
+            }
             Entry::Done(t) => {
                 for line in t.lines() {
                     out.push((line.to_string(), p.accent));

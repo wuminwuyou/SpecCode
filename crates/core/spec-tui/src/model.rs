@@ -31,6 +31,7 @@ pub enum Entry {
     Block { path: String, feedback: String },   // 拦截红卡
     Plan { content: String },                   // markdown 卡片
     Write { path: String, violations: usize },
+    Bash { command: String, output: String, exit_code: i32 }, // shell 执行卡片
     Exempt { path: String, approved: bool, reason: String },
     Done(String),
     Error(String),
@@ -324,6 +325,13 @@ impl SpecTuiModel {
                     violations: violations.len(),
                 });
             }
+            Event::Bash { command, output, exit_code } => {
+                self.push_entry(Entry::Bash {
+                    command,
+                    output,
+                    exit_code,
+                });
+            }
             Event::Answer { content } => {
                 // 若答案已实时流式显示（streaming 是 answer content 且 flush 保存了）→ 不重复；
                 // 一次性到达（流式空）或流式是散文（preamble）→ 补推答案内容
@@ -405,10 +413,11 @@ impl SpecTuiModel {
         self.pending_quit
     }
 
-    /// 100ms 一次的重排 tick 命令（charmed `every` 只触发一次，由 Tick 处理器
-    /// 重排下一次——标准 Elm 循环）。
+    /// 150ms 一次的重排 tick 命令（charmed `every` 只触发一次，由 Tick 处理器
+    /// 重排下一次——标准 Elm 循环）。150ms≈6.7fps：spinner 够动但整屏重绘不频繁
+    /// （charmed 渲染是 Clear(All)+全屏重写，tick 太快会高频闪烁）。
     pub(crate) fn tick_cmd() -> Option<Cmd> {
-        Some(bubbletea::every(Duration::from_millis(100), |_| {
+        Some(bubbletea::every(Duration::from_millis(150), |_| {
             Message::new(SpecTuiMsg::Tick)
         }))
     }
@@ -502,6 +511,9 @@ pub fn entry_to_text(e: &Entry) -> String {
             } else {
                 format!("✎ 写 {path} ({} 违规)", violations)
             }
+        }
+        Entry::Bash { command, output, exit_code } => {
+            format!("❯ {command}\n{output}\nexit {exit_code}")
         }
         Entry::Exempt { path, approved, reason } => {
             let mark = if *approved { "✓ 豁免批准" } else { "✕ 豁免拒绝" };

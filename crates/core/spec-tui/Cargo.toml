@@ -10,7 +10,8 @@ spec-library.workspace = true
 anyhow.workspace = true
 serde_json = "1"
 # pi 同款 TUI 架构：charmed-bubbletea（Elm 架构，事件循环成熟，根治 ftui 高负载冻结）
-charmed-bubbletea = { version = "0.2", default-features = false, features = ["macros"] }
+# 手写 impl Model，不用 #[derive(Model)]，故不开 macros 特性；本地 patch 见 workspace Cargo.toml
+charmed-bubbletea = { version = "0.2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_Foundation"] }

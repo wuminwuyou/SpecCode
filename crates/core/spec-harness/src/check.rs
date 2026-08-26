@@ -30,11 +30,40 @@ fn extract_package(content: &str, lang: &str) -> Option<String> {
 }
 
 /// 计划门禁 / 工具自约束：写路径是否在项目根内（防逃逸）。
+///
+/// 语义：模型输出的路径视为**相对 project_root**（如 `src/app/...` → `{root}/src/app/...`）。
+/// - project_root=None：不约束（兼容旧行为）。
+/// - 相对路径：视为项目内，但禁止 `..` 逃逸。
+/// - 绝对路径：必须在 project_root 内。
 pub(crate) fn path_in_root(project_root: &Option<String>, path: &str) -> bool {
     let Some(root) = project_root else { return true };
     let root_p = Path::new(root);
     let path_p = Path::new(path);
-    path_p.starts_with(root_p)
+    if path_p.is_absolute() {
+        path_p.starts_with(root_p)
+    } else {
+        !path_p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    }
+}
+
+/// bash 工具危险命令 deny（启发式守卫，非完整沙箱）：
+/// - 破坏性：删系统根/盘符、mkfs/fdisk/format/dd 写盘、关机重启、提权、fork bomb。
+/// - 远程执行：curl/wget 管道到 sh/bash（不拦普通 curl/wget 下载）。
+pub(crate) fn is_dangerous_bash(cmd: &str) -> bool {
+    let c = cmd.to_lowercase();
+    const DESTRUCTIVE: &[&str] = &[
+        "rm -rf /", "rm -rf ~", "rm -rf c:", "rm -rf d:", "rm -rf \\",
+        "mkfs", "fdisk", "format ", "dd if=", "shutdown", "reboot",
+        "poweroff", "halt", "init 0", "init 6", "sudo ", "su -", "su root", ":(){",
+    ];
+    if DESTRUCTIVE.iter().any(|d| c.contains(d)) {
+        return true;
+    }
+    // curl/wget 远程代码执行：`curl ... | sh` / `| bash`
+    (c.contains("curl") || c.contains("wget"))
+        && (c.contains("| sh") || c.contains("| bash"))
 }
 
 /// beforeToolCall / afterToolCall 共用判定：拟写内容的依赖 → 跨模块 → GLOBAL DENY。
@@ -74,4 +103,33 @@ pub(crate) fn block_feedback(path: &str, violations: &[CodeViolation]) -> String
         path, path
     ));
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_in_root_relative_is_project_relative() {
+        // 用真实临时目录做根（Unix 风格 /abs/... 在 Windows 上非绝对路径，跨平台不可靠）
+        let base = std::env::temp_dir().join("spec_root_proj");
+        let root = Some(base.to_string_lossy().into_owned());
+        // 模型相对路径（src/...）视为项目内
+        assert!(path_in_root(&root, "src/app/MarketStack.tsx"));
+        // .. 一律拦截（模型路径不该用 ..，防逃逸；含项目内 .. 也拦）
+        assert!(!path_in_root(&root, "app/../config/x.ts"));
+        assert!(!path_in_root(&root, "../outside/x.ts"));
+        assert!(!path_in_root(&root, "src/../../etc/passwd"));
+        // 绝对路径：根内允许、根外拦截
+        let inside = base.join("src/app/x.ts");
+        assert!(path_in_root(&root, &inside.to_string_lossy()));
+        let outside = std::env::temp_dir().join("elsewhere/x.ts");
+        assert!(!path_in_root(&root, &outside.to_string_lossy()));
+    }
+
+    #[test]
+    fn path_in_root_none_is_unconstrained() {
+        assert!(path_in_root(&None, "../whatever/x.ts"));
+        assert!(path_in_root(&None, "/anywhere"));
+    }
 }
