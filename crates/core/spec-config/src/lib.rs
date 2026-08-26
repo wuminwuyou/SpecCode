@@ -134,7 +134,10 @@ pub struct VocabPaths {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SpecConfig {
+    /// 建库微模型（规范库内部：词表/概述/语义提炼——任务简单，省 token）。
     pub llm: LlmSection,
+    /// Agent 强模型（harness/spec-tui/spec-server 主循环——能力要求高，默认 DeepSeek-v4-flash）。
+    pub agent: LlmSection,
     pub build: BuildSection,
     pub retrieve: RetrieveSection,
     pub vocab: VocabSection,
@@ -150,6 +153,13 @@ impl Default for SpecConfig {
     fn default() -> Self {
         Self {
             llm: LlmSection::default(),
+            // Agent 强模型（DeepSeek-v4-flash）：默认端点/key 与建库微模型分离
+            agent: LlmSection {
+                endpoint: "https://api.deepseek.com/v1/chat/completions".to_string(),
+                model: "deepseek-v4-flash".to_string(),
+                key_env: "DEEPSEEK_API_KEY".to_string(),
+                ..LlmSection::default()
+            },
             build: BuildSection::default(),
             retrieve: RetrieveSection::default(),
             vocab: VocabSection::default(),

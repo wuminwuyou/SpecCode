@@ -21,17 +21,18 @@ pub struct LlmConfig {
 }
 
 impl Default for LlmConfig {
-    /// 从 spec-config.yaml `llm` 节构造（key 从 key_env 环境变量读，默认 GLM-API-KEY）。
+    /// 从 spec-config.yaml `agent` 节构造（**Agent 强模型**，如 deepseek-v4-flash；key 从 key_env 环境变量读）。
+    /// 规范库建库微模型（glm-4-flash）走 spec-config `llm` 节，两者分离。
     /// 配置文件缺失/非法 → 内建默认（仍读环境变量 key）。
     fn default() -> Self {
         let sc = spec_config::SpecConfig::load().unwrap_or_default();
-        let llm = &sc.llm;
+        let agent = &sc.agent;
         Self {
-            endpoint: llm.endpoint.clone(),
-            api_key: llm.api_key(),
-            model: llm.model.clone(),
-            max_tokens: llm.max_tokens,
-            temperature: llm.temperature,
+            endpoint: agent.endpoint.clone(),
+            api_key: agent.api_key(),
+            model: agent.model.clone(),
+            max_tokens: agent.max_tokens,
+            temperature: agent.temperature,
         }
     }
 }
