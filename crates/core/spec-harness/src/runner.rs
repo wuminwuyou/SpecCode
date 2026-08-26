@@ -3,10 +3,11 @@
 //! 令牌级流式（TUI 用）：on_token 逐 delta 回调；事件级流式（前端用）：emit 事件回调。
 
 use rusqlite::Connection;
+use spec_config::SpecConfig;
 use spec_domain::arch::{load_arch_with_exemptions, ArchModel};
 use spec_llm::{ChatMsg, LlmClient};
-use spec_library::config::QueryConfig;
-use spec_library::retrieve::retrieve as lib_retrieve;
+use spec_library::cluster::retrieve_cluster_yaml;
+use spec_library::v6::{load_vocab_data, V6Config, VocabData};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -185,8 +186,8 @@ fn run_harness_core(
     let mut system = String::from(
         "You are the SpecCode agent: answer questions from the project spec library, and constrain code writes against project specs.\n\
          Output JSON actions:\n\
-         {\"tool\":\"query\",\"query\":\"...\"}  search spec library; returns SPEC SHELLS (id + title + summary; id INCLUDES the doc: prefix)\n\
-         {\"tool\":\"read\",\"id\":\"...\"}  read the FULL BODY of ONE SECTION (doc:X:sN). Whole-document reads (doc:X) are REJECTED — read its sections instead, picked from the 库导航 thin index. BATCHING: pick ALL the sections the question needs from the index, then read them in ONE response as a JSON array [{\"tool\":\"read\",\"id\":\"A\"},{\"tool\":\"read\",\"id\":\"B\"},...]. Do NOT read one section per round; do NOT read whole documents.\n\
+         {\"tool\":\"query\",\"query\":\"...\"}  search spec library; returns YAML SHELLS (id/dimension/name/brief/key_point for judging; kind: cluster = related sections merged — read its section ids for depth; id INCLUDES the doc: prefix)\n\
+         {\"tool\":\"read\",\"id\":\"...\"}  read the BODY (≤1024 chars, truncated) of ONE SECTION (doc:X:sN). Whole-document reads (doc:X) are REJECTED — read its sections instead, picked from the shells' sections / thin index. BATCHING: pick ALL the sections the question needs from the shells, then read them in ONE response as a JSON array [{\"tool\":\"read\",\"id\":\"A\"},{\"tool\":\"read\",\"id\":\"B\"},...]. Do NOT read one section per round; do NOT read whole documents.\n\
          {\"tool\":\"answer\",\"content\":\"<complete answer>\"}  Q&A deliverable: write the FULL detailed answer here (multi-paragraph, concrete facts from the spec bodies). Do NOT put the answer in done.summary.\n\
          {\"tool\":\"plan\",\"content\":\"...\"}  make a plan (only for implementation tasks)\n\
          {\"tool\":\"write\",\"path\":\"...\",\"content\":\"...\"}  write a file (validated deterministically)\n\
@@ -409,26 +410,25 @@ fn run_harness_core(
                 parts.push(format!("$ {command}\nexit {code}\n{output}"));
             }
             Action::Query { query } => {
-                // 查规约库（agentic 按需检索，壳层）：返回命中条目的「壳 + 摘要」，
-                // 模型据壳选择性发 read(id) 精读核（body）。对应设计「结构型吃壳、语义型吃核」。
+                // 消费协议 v2（§4.3）：v6 检索 + 簇 → YAML 条目（brief/key_points 判真材料 + 簇 sections 导航）。
+                // 词表跟随规范库（library.db 同目录）；无词表降级为 2-gram + CONCEPT_MAP。
                 let mut cards: Vec<String> = Vec::new();
                 let feedback;
                 if let Some(conn) = &lib {
-                    let (hits, _missing, _clarify) =
-                        lib_retrieve(conn, &query, &QueryConfig::default()).unwrap_or_default();
-                    let hit_count = hits.len();
-                    for h in hits.iter().take(cfg.max_teach) {
-                        let summary = if h.summary.is_empty() { "" } else { h.summary.as_str() };
-                        cards.push(format!(
-                            "- [{}] {} · {}{}",
-                            h.id,
-                            h.dimension.as_deref().unwrap_or("∅"),
-                            h.name,
-                            if summary.is_empty() { "".to_string() } else { format!(" — {}", summary) }
-                        ));
-                    }
+                    let sc = SpecConfig::load().unwrap_or_default();
+                    let lib_dir = cfg
+                        .library_path
+                        .as_ref()
+                        .and_then(|p| Path::new(p).parent().map(|d| d.to_path_buf()))
+                        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+                    let vd = load_vocab_data(&sc.vocab_paths_for(&lib_dir))
+                        .unwrap_or_else(|_| VocabData::empty());
+                    let vcfg = V6Config::from_retrieve_section(&sc.retrieve, Some(cfg.max_teach));
+                    let yamls = retrieve_cluster_yaml(conn, &query, &vcfg, &vd, cfg.max_teach);
+                    let hit_count = yamls.len();
                     report.knowledge_hits += hit_count;
                     report.research_calls += 1; // 主动检索证据（query 工具调用）
+                    cards = yamls;
                     if cards.is_empty() {
                         feedback = format!(
                             "Query '{}' returned no specs - try more precise domain terms (don't assume; explore first).",
@@ -436,7 +436,7 @@ fn run_harness_core(
                         );
                     } else {
                         feedback = format!(
-                            "Query '{}' returned {} spec shells. Pick relevant ones and call {{\"tool\":\"read\",\"id\":\"...\"}} to get the full body.\n{}\n",
+                            "Query '{}' returned {} spec entries (YAML shells: brief/key_points for judging; kind: cluster = merged related sections — read its section ids for depth). Pick relevant ones and read the exact section ids.\n{}\n",
                             query,
                             hit_count,
                             cards.join("\n")
@@ -478,6 +478,12 @@ fn run_harness_core(
                         continue;
                     }
                     body = entry_body(conn, &resolved);
+                    // 核 body 截断（§4.3 read 定向：≤1024；判真靠 query 的 brief/kp，深挖靠读核）
+                    const MAX_READ_BODY: usize = 1024;
+                    if body.chars().count() > MAX_READ_BODY {
+                        let cut: String = body.chars().take(MAX_READ_BODY).collect();
+                        body = format!("{}\n…(truncated to {} chars)", cut, MAX_READ_BODY);
+                    }
                     // 关联壳：渐进式读取的导航依据（引用关联 + 上下文关联）——
                     // 模型据此判断信息是否完整、顺哪些关联深入读，避免无脑读整文档
                     let related = related_shells(conn, &resolved, 8);

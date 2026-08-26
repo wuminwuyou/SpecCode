@@ -6,11 +6,15 @@
 
 pub mod build;
 pub mod classify;
+pub mod cluster;
 pub mod config;
 pub mod edges;
 pub mod index;
+pub mod metrics;
 pub mod model;
 pub mod parse;
 pub mod retrieve;
 pub mod text;
 pub mod thesaurus;
+pub mod v6;
+pub mod vocab;

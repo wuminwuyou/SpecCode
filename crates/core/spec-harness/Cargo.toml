@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+spec-config.workspace = true
 spec-domain.workspace = true
 spec-scan.workspace = true
 spec-llm.workspace = true

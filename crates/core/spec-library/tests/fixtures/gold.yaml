@@ -1,0 +1,185 @@
+entries:
+- id: doc:Battery-and-Thermal-Constraints
+  dimension: nonfunctional
+- id: doc:Camera-Pose-Tracking-Test-Suite
+  dimension: quality
+- id: doc:Cloud-API-P99-Latency-SLA
+  dimension: nonfunctional
+- id: doc:Cloud-Backend-Microservices
+  dimension: architecture
+- id: doc:Cloud-Backend-Stack-Selection
+  dimension: engineering
+- id: doc:Container-Image-Build-Standards
+  dimension: operations
+- id: doc:Cpp-Edge-Engine-Style
+  dimension: engineering
+- id: doc:CrossPlatform-UI-Framework
+  dimension: engineering
+- id: doc:Data-Encryption-And-Masking
+  dimension: quality
+- id: doc:Data-Flow-And-State-Topology
+  dimension: architecture
+- id: doc:Dependency-Inversion-and-Rules
+  dimension: architecture
+- id: doc:Deployment-And-Resource-Limits
+  dimension: operations
+- id: doc:Disaster-Recovery-And-MultiAZ
+  dimension: nonfunctional
+- id: doc:Edge-AI-Inference-Engine-Selection
+  dimension: engineering
+- id: doc:Edge-AI-Pipeline-Architecture
+  dimension: architecture
+- id: doc:Edge-Cloud-Protocol-Specs
+  dimension: architecture
+- id: doc:Edge-Inference-Latency-Targets
+  dimension: nonfunctional
+- id: doc:Forbidden-Libraries-And-AntiPatterns
+  dimension: engineering
+- id: doc:GWT-Camera-Realtime-Alignment
+  dimension: quality
+- id: doc:GWT-Offline-Sync-Engine
+  dimension: quality
+- id: doc:GWT-Scene-Pose-Matching
+  dimension: quality
+- id: doc:HPA-AutoScaling-Policy
+  dimension: operations
+- id: doc:Integration-And-Contract-Testing
+  dimension: quality
+- id: doc:Java-Spring-Backend-Style
+  dimension: engineering
+- id: doc:Load-And-Stress-Testing-Suite
+  dimension: quality
+- id: doc:Local-Storage-Cache-Architecture
+  dimension: architecture
+- id: doc:Memory-And-GC-Tuning
+  dimension: operations
+- id: doc:Mobile-App-Layer-Architecture
+  dimension: architecture
+- id: doc:OAuth2-JWT-Authentication-RBAC
+  dimension: quality
+- id: doc:Offline-Sync-And-Conflict-Test
+  dimension: quality
+- id: doc:Package-Structure-And-Dependencies
+  dimension: architecture
+- id: doc:Pose-Library-Storage-Scalability
+  dimension: nonfunctional
+- id: doc:Pose-Recommendation-Accuracy-Test
+  dimension: quality
+- id: doc:Privacy-OnDevice-Camera-Policy
+  dimension: quality
+- id: doc:Prometheus-Grafana-Metrics
+  dimension: operations
+- id: doc:Structured-Logging-Format
+  dimension: operations
+- id: doc:Thread-Pool-And-Async-Constraint
+  dimension: engineering
+- id: doc:Timeout-Retry-CircuitBreaker
+  dimension: operations
+- id: doc:TypeScript-and-RN-Code-Style
+  dimension: engineering
+- id: doc:User-Story-Camera-Guide
+  dimension: product
+- id: doc:User-Story-Marketplace
+  dimension: product
+- id: doc:User-Story-Offline-PosePack
+  dimension: product
+- id: doc:User-Story-Pose-Management
+  dimension: product
+- id: doc:User-Story-Pose-Recommendation
+  dimension: product
+- id: doc:Vision-and-Business-Goals
+  dimension: product
+- id: doc:Zero-Copy-Video-Buffer-Constraint
+  dimension: engineering
+edges: []
+queries:
+- q: 省电机制
+  gold:
+  - doc:Battery-and-Thermal-Constraints
+- q: 功耗与温升测试场景
+  gold:
+  - doc:Camera-Pose-Tracking-Test-Suite
+- q: 各API延迟目标
+  gold:
+  - doc:Cloud-API-P99-Latency-SLA
+- q: API Gateway 路由/限流/超时
+  gold:
+  - doc:Cloud-Backend-Microservices
+- q: 部署与运维选型
+  gold:
+  - doc:Cloud-Backend-Stack-Selection
+- q: 镜像构建规范
+  gold:
+  - doc:Container-Image-Build-Standards
+- q: 性能可观测
+  gold:
+  - doc:Cpp-Edge-Engine-Style
+- q: 框架选型
+  gold:
+  - doc:CrossPlatform-UI-Framework
+- q: 密钥存储与管理
+  gold:
+  - doc:Data-Encryption-And-Masking
+- q: 云端数据流
+  gold:
+  - doc:Data-Flow-And-State-Topology
+- q: 分层依赖规则
+  gold:
+  - doc:Dependency-Inversion-and-Rules
+- q: 配置总表
+  gold:
+  - doc:Deployment-And-Resource-Limits
+- q: 多AZ部署
+  gold:
+  - doc:Disaster-Recovery-And-MultiAZ
+- q: 硬件加速方案
+  gold:
+  - doc:Edge-AI-Inference-Engine-Selection
+- q: 帧调度策略
+  gold:
+  - doc:Edge-AI-Pipeline-Architecture
+- q: 响应格式
+  gold:
+  - doc:Edge-Cloud-Protocol-Specs
+- q: 功耗与延迟权衡
+  gold:
+  - doc:Edge-Inference-Latency-Targets
+- q: 循环依赖反模式
+  gold:
+  - doc:Forbidden-Libraries-And-AntiPatterns
+- q: 摄像头初始化与权限
+  gold:
+  - doc:GWT-Camera-Realtime-Alignment
+- q: 训练记录缓存模型
+  gold:
+  - doc:GWT-Offline-Sync-Engine
+- q: 姿势匹配度计算
+  gold:
+  - doc:GWT-Scene-Pose-Matching
+- q: HPA 配置
+  gold:
+  - doc:HPA-AutoScaling-Policy
+- q: 接口契约一致性
+  gold:
+  - doc:Integration-And-Contract-Testing
+- q: 编码规范
+  gold:
+  - doc:Java-Spring-Backend-Style
+- q: 测试场景设计
+  gold:
+  - doc:Load-And-Stress-Testing-Suite
+- q: 数据一致性保证
+  gold:
+  - doc:Local-Storage-Cache-Architecture
+- q: JVM堆内存配置
+  gold:
+  - doc:Memory-And-GC-Tuning
+- q: AI引擎桥接接口
+  gold:
+  - doc:Mobile-App-Layer-Architecture
+- q: 角色权限矩阵
+  gold:
+  - doc:OAuth2-JWT-Authentication-RBAC
+- q: 离线包下载测试
+  gold:
+  - doc:Offline-Sync-And-Conflict-Test

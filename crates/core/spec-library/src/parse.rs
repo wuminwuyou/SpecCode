@@ -16,6 +16,28 @@ pub fn slugify(name: &str) -> String {
     if s.is_empty() { "untitled".into() } else { s }
 }
 
+/// 辅助节判定（§8 辅助节降级，2026-08-25 定）：节名剥编号后命中
+/// `变更记录/文档目的/附录/术语定义/关联文档/执行摘要/概述(含 X概述)` → priority='aux'。
+/// 查询期对 aux 节降权（v6 检索 aux_weight=0.3），但概述类 aux 保留判真材料。
+pub fn is_aux_section(name: &str) -> bool {
+    let mut n = name.trim();
+    // 剥编号前缀："1. 变更记录" / "3.1 术语定义" / "1.1.2 X概述"
+    let cut = n
+        .char_indices()
+        .find(|(_, c)| !(c.is_ascii_digit() || *c == '.' || c.is_whitespace()))
+        .map(|(i, _)| i)
+        .unwrap_or(n.len());
+    n = n[cut..].trim();
+    if n.is_empty() {
+        return false;
+    }
+    const AUX_KW: &[&str] = &[
+        "变更记录", "变更历史", "更新记录", "修订记录", "版本历史", "changelog",
+        "文档目的", "附录", "术语定义", "关联文档", "执行摘要", "概述",
+    ];
+    AUX_KW.iter().any(|kw| n.contains(kw))
+}
+
 fn detect_strength(body: &str) -> Option<String> {
     let must = Regex::new(r"\bMUST\b|\bSHALL\b|必须|禁止|不允许|务必|绝不允许|不得|严禁").unwrap();
     let should = Regex::new(r"\bSHOULD\b|应该|建议|推荐|尽量|宜").unwrap();
@@ -172,6 +194,7 @@ struct MdNode {
     level: u8,
     body: String,
     summary: String,
+    overview: Option<String>,
     line: usize,
     anchor: String,
     parent: Option<String>,
@@ -250,7 +273,8 @@ fn apply_threshold(tree: &mut Vec<MdNode>, idx: usize, chunk_tokens: usize) {
                         path: path.clone(),
                         level: base_level + 1,
                         body: p.clone(),
-                        summary: String::new(),   // 对齐 Python：阈值切分条目标题 summary 为空
+                        summary: String::new(),   // 阈值切分条目标题 summary 为空
+                        overview: None,
                         line: 0,
                         anchor: slugify(&format!("{}.{}", base_name, i + 1)),
                         parent: Some(base_id.clone()),
@@ -306,8 +330,13 @@ fn flatten(tree: &[MdNode], idx: usize, out: &mut Vec<Entry>) {
             body: n.body.clone(),
             refs: Vec::new(),
             strength: detect_strength(&n.body),
-            priority: None,
+            priority: if is_aux_section(&n.name) {
+                Some("aux".into())
+            } else {
+                None
+            },
             keywords: String::new(),
+            overview: n.overview.clone(),
             parent: n.parent.clone(),
             confidence: 0.0,
             classified_by: "deterministic".into(),
@@ -361,12 +390,13 @@ pub fn parse_markdown(path: &Path, min_section_level: u8, chunk_tokens: usize) -
         doc.priority = Some(st.clone());
     }
     doc.strength = detect_strength(&raw);
-    // 对齐 Python：文档条目 body 为空（正文归章节条目）；分类 sample = summary（可能为空）
+    // 文档条目 body 为空（正文归章节条目）
 
     // 树构建：arena + 标题栈（stack = 父节点索引）
     let mut tree: Vec<MdNode> = vec![MdNode {
         id: doc_id.clone(), kind: "document", name: doc_title, path: path.to_string_lossy().into_owned(),
-        level: 1, body: String::new(), summary: String::new(), line: 1, anchor: slug.clone(), parent: None,
+        level: 1, body: String::new(), summary: String::new(), overview: None,
+        line: 1, anchor: slug.clone(), parent: None,
         children: Vec::new(), prev: None, next: None, parent_shell: None, prev_shell: None, next_shell: None,
     }];
     let mut stack: Vec<usize> = vec![0];
@@ -403,6 +433,7 @@ pub fn parse_markdown(path: &Path, min_section_level: u8, chunk_tokens: usize) -
                     level,
                     body: String::new(),
                     summary: String::new(),
+                    overview: None,
                     line: i + 1,
                     anchor: slugify(&title),
                     parent: Some(tree[parent].id.clone()),

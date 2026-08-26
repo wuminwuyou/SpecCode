@@ -72,7 +72,7 @@ fn filename_stem(path: &str) -> String {
     norm(stem)
 }
 
-/// 文档级打分 → (dimension, confidence)。与 Python score_entry 对齐。
+/// 文档级打分 → (dimension, confidence)。
 pub fn classify_document(entry: &Entry) -> (Option<String>, f64) {
     let fname = filename_stem(&entry.path);
     if let Some((_, dim)) = FILENAME_EXACT.iter().find(|(k, _)| *k == fname) {

@@ -87,6 +87,16 @@ impl Default for BuildConfig {
     }
 }
 
+impl BuildConfig {
+    /// 从 spec-config `build` 节构造（切分阈值配置化）。
+    pub fn from_build_section(b: &spec_config::BuildSection) -> BuildConfig {
+        BuildConfig {
+            min_section_level: b.min_section_level,
+            chunk_tokens: b.chunk_tokens,
+        }
+    }
+}
+
 /// 递归发现 .md（确定性：按路径排序）。目录不存在 → Err（防静默建空库）。
 /// 跳过上次建库的产物目录（.speccode/、*_lib/、library.db 等），避免把归档副本当源文档二次建库（重复 id）。
 pub fn discover_md(folder: &Path) -> Result<Vec<PathBuf>> {

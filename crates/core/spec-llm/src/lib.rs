@@ -21,13 +21,17 @@ pub struct LlmConfig {
 }
 
 impl Default for LlmConfig {
+    /// 从 spec-config.yaml `llm` 节构造（key 从 key_env 环境变量读，默认 GLM-API-KEY）。
+    /// 配置文件缺失/非法 → 内建默认（仍读环境变量 key）。
     fn default() -> Self {
+        let sc = spec_config::SpecConfig::load().unwrap_or_default();
+        let llm = &sc.llm;
         Self {
-            endpoint: "https://api.deepseek.com/v1/chat/completions".to_string(),
-            api_key: std::env::var("DEEPSEEK_API_KEY").ok(),
-            model: "deepseek-v4-flash".to_string(),
-            max_tokens: 32000,
-            temperature: 0.1,
+            endpoint: llm.endpoint.clone(),
+            api_key: llm.api_key(),
+            model: llm.model.clone(),
+            max_tokens: llm.max_tokens,
+            temperature: llm.temperature,
         }
     }
 }

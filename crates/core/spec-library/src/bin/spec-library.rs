@@ -12,13 +12,14 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!(
-            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph]"
+            "用法:\n  spec-library build <folder> [--out DIR] [--min-section-level N] [--chunk-tokens N]\n  spec-library query <library.db> \"<query>\" [--top-k N] [--no-thesaurus] [--no-graph] [--v6]\n  spec-library vocab build <folder> [--out DIR] [--dry] [--workers N]"
         );
         std::process::exit(1);
     }
     match args[1].as_str() {
         "build" => run_build_cmd(&args[2..]),
         "query" => run_query_cmd(&args[2..]),
+        "vocab" => run_vocab_cmd(&args[2..]),
         other => {
             eprintln!("未知命令 `{}`。", other);
             std::process::exit(1);
@@ -26,11 +27,76 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
+/// 词表生成：extract（确定性）→ 聚合 term_base → 核心词表 → 拓展表（模型，需 key_env 环境变量）。
+/// 产物落盘规范库目录（out_dir），随规范库走。
+fn run_vocab_cmd(args: &[String]) -> anyhow::Result<()> {
+    // 跳过可选的 "build" 子命令词（spec-library vocab build <folder>）
+    let args = if args.first().map(|s| s == "build").unwrap_or(false) { &args[1..] } else { args };
+    let mut folder: Option<String> = None;
+    let mut out: Option<String> = None;
+    let mut dry = false;
+    let mut workers = 12usize;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                i += 1;
+                out = args.get(i).cloned();
+            }
+            "--dry" => dry = true,
+            "--workers" => {
+                i += 1;
+                workers = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(12);
+            }
+            s if folder.is_none() && !s.starts_with("--") => folder = Some(s.to_string()),
+            _ => {}
+        }
+        i += 1;
+    }
+    let folder = folder.ok_or_else(|| anyhow::anyhow!("缺少输入文件夹"))?;
+    let out_dir = out.unwrap_or_else(|| format!("{}_lib", folder.trim_end_matches(['/', '\\'])));
+
+    let sc = spec_config::SpecConfig::load()?;
+    let mut dry = dry;
+    let llm = spec_library::vocab::LlmJsonClient::from_config();
+    if llm.is_none() && !dry {
+        eprintln!("[vocab] 未设置 {} 环境变量 → 降级为 --dry（只跑确定性提取）", sc.llm.key_env);
+        dry = true;
+    }
+
+    // 从规范原文 parse 出节（词表基于原始 body，非 library.db 预处理 body）
+    let cfg = spec_library::build::BuildConfig::from_build_section(&sc.build);
+    let md_files = spec_library::build::discover_md(std::path::Path::new(&folder))?;
+    let mut sections = Vec::new();
+    for p in &md_files {
+        let (doc, secs) = spec_library::parse::parse_markdown(p, cfg.min_section_level, cfg.chunk_tokens);
+        let _ = doc;
+        sections.extend(secs);
+    }
+    if sections.is_empty() {
+        anyhow::bail!("{} 下未解析出任何节", folder);
+    }
+
+    let sum = spec_library::vocab::build_vocab(&sections, std::path::Path::new(&out_dir), llm.as_ref(), workers, dry)?;
+    println!("== 词表生成（{}）==", if sum.dry { "--dry" } else { "完整" });
+    println!("  确定性提取候选: {}", sum.candidates);
+    println!("  术语全集（候选直出，不聚合）: {} 术语", sum.term_base_terms);
+    println!("  核心词表（确定性: 分流+df≥{}）: {} 概念", spec_library::vocab::CORE_DF_THRESHOLD, sum.core);
+    if sum.dry {
+        println!("  模型阶段跳过（--dry / 无 key）——设 {} 后跑完整", sc.llm.key_env);
+        return Ok(());
+    }
+    println!("  拓展表: 概念(df≥30) {} · syn {} · lower {}", sum.extension_concepts, sum.ext_syn, sum.ext_lower);
+    println!("  落盘: {}/term_base.json · core_vocab.json · extension_syn.json · extension_lower.json", out_dir);
+    Ok(())
+}
+
 fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
     let mut db: Option<String> = None;
     let mut query: Option<String> = None;
     let mut top_k = 10usize;
     let mut cfg = QueryConfig::default();
+    let mut use_v6 = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -43,6 +109,7 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
                 cfg.graph_diffusion = false;
                 cfg.multi_signal = false;
             }
+            "--v6" => use_v6 = true,
             s if db.is_none() => db = Some(s.to_string()),
             s if query.is_none() => query = Some(s.to_string()),
             _ => {}
@@ -55,6 +122,31 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
 
     let conn = rusqlite::Connection::open(&db)
         .map_err(|e| anyhow::anyhow!("无法打开规约库 {}: {}", db, e))?;
+    if use_v6 {
+        let sc = spec_config::SpecConfig::load()?;
+        let vcfg = spec_library::v6::V6Config::from_retrieve_section(&sc.retrieve, Some(top_k));
+        // 词表跟随规范库：以 library.db 所在目录为基准
+        let lib_dir = std::path::Path::new(&db).parent().unwrap_or_else(|| std::path::Path::new("."));
+        let vd = spec_library::v6::load_vocab_data(&sc.vocab_paths_for(lib_dir))?;
+        let hits = spec_library::v6::v6_retrieve(&conn, &query, &vcfg, &vd);
+        println!("== query (v6): {} ==", query);
+        if hits.is_empty() {
+            println!("  无命中");
+        } else {
+            println!("  | rank | id | 维度 | 名称 |");
+            println!("  |---|---|---|---|");
+            for (i, h) in hits.iter().enumerate() {
+                println!(
+                    "  | {} | {} | {} | {} |",
+                    i + 1,
+                    h.id,
+                    h.dimension.as_deref().unwrap_or("∅"),
+                    h.name
+                );
+            }
+        }
+        return Ok(());
+    }
     let (hits, missing, clarify) = retrieve(&conn, &query, &cfg)?;
 
     println!("== query: {} ==", query);
@@ -97,8 +189,8 @@ fn run_query_cmd(args: &[String]) -> anyhow::Result<()> {
 fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     let mut folder: Option<String> = None;
     let mut out: Option<String> = None;
-    let mut min_level = 2u8;
-    let mut chunk_tokens = 512usize;
+    let mut min_level: Option<u8> = None;
+    let mut chunk_tokens: Option<usize> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -108,11 +200,11 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
             }
             "--min-section-level" => {
                 i += 1;
-                min_level = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(2);
+                min_level = args.get(i).and_then(|s| s.parse().ok());
             }
             "--chunk-tokens" => {
                 i += 1;
-                chunk_tokens = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(512);
+                chunk_tokens = args.get(i).and_then(|s| s.parse().ok());
             }
             s if folder.is_none() => folder = Some(s.to_string()),
             _ => {}
@@ -122,7 +214,15 @@ fn run_build_cmd(args: &[String]) -> anyhow::Result<()> {
     let folder = folder.ok_or_else(|| anyhow::anyhow!("缺少输入文件夹"))?;
     let out_dir = out.unwrap_or_else(|| format!("{}_lib", folder.trim_end_matches(['/', '\\'])));
 
-    let cfg = BuildConfig { min_section_level: min_level, chunk_tokens };
+    // 切分阈值：spec-config.yaml 默认，CLI 显式参数覆盖
+    let sc = spec_config::SpecConfig::load()?;
+    let mut cfg = BuildConfig::from_build_section(&sc.build);
+    if let Some(v) = min_level {
+        cfg.min_section_level = v;
+    }
+    if let Some(v) = chunk_tokens {
+        cfg.chunk_tokens = v;
+    }
     let (hash, stats) = run_build(Path::new(&folder), &cfg, Path::new(&out_dir))?;
 
     println!("== 规约库建库完成 ==");

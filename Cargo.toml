@@ -4,6 +4,7 @@
 # 架构内核（未完善未推广）：crates/arch/* —— spec-domain · spec-algo · spec-algo-llm
 # spec-eval 已移除（2026-08-22，转 Python 脚本，架构恢复评估 = 技术探索非正式）
 members = [
+    "crates/core/spec-config",
     "crates/core/spec-library",
     "crates/core/spec-harness",
     "crates/core/spec-tui",
@@ -35,6 +36,7 @@ spec-algo-llm = { path = "crates/arch/spec-algo-llm" }
 spec-llm = { path = "crates/core/spec-llm" }
 spec-library = { path = "crates/core/spec-library" }
 spec-harness = { path = "crates/core/spec-harness" }
+spec-config = { path = "crates/core/spec-config" }
 
 # 外部依赖
 serde = { version = "1", features = ["derive"] }

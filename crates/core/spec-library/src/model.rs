@@ -31,6 +31,7 @@ pub struct Entry {
     pub strength: Option<String>,
     pub priority: Option<String>,
     pub keywords: String,
+    pub overview: Option<String>,    // L1 概述（brief/key_points/when_to_use JSON，微模型产物，P0）
     pub parent: Option<String>,
     pub confidence: f64,
     pub classified_by: String,
@@ -60,6 +61,7 @@ impl Entry {
             strength: None,
             priority: None,
             keywords: String::new(),
+            overview: None,
             parent: None,
             confidence: 0.0,
             classified_by: "deterministic".into(),
@@ -96,6 +98,7 @@ impl Entry {
             strength: None,
             priority: None,
             keywords: String::new(),
+            overview: None,
             parent: Some(parent),
             confidence: 0.0,
             classified_by: "deterministic".into(),

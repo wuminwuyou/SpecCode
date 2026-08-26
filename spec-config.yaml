@@ -1,0 +1,29 @@
+# SpecCode 统一配置（开发测试阶段）
+# 词表 = 建库产物（从规范原文算法+模型提取整理），跟随规范库走。
+# 下方 vocab 文件名为「相对规范库目录」的约定（library.db 所在目录），随规范库一起维护。
+# api_key 不落盘，从环境变量读（见 llm.key_env）。
+llm:
+  endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+  model: "glm-4-flash"
+  max_tokens: 32000
+  temperature: 0.1
+  key_env: "GLM-API-KEY"
+build:
+  min_section_level: 2
+  chunk_tokens: 512
+  core_df_threshold: 30
+retrieve:
+  top_k: 10
+  w_density: 0.4
+  w_struct: 0.1
+  aux_weight: 0.3
+  diversity_cap: 2
+  ext_min_terms: 3
+  ext_trigger: "total"
+  w_kw: 0.0
+  use_ext: false
+vocab:
+  core: "core_vocab.json"       # 核心词表（确定性：分流+df≥30+词形归一，编目专用）
+  term_base: "term_base.json"   # 语料术语全集（候选直出：确定性提取，不聚合不维护，查询术语识别）
+  extension_syn: "extension_syn.json"     # 拓展表·真近义（模型生成，查询桥）
+  extension_lower: "extension_lower.json" # 拓展表·下位（模型生成，查询桥）

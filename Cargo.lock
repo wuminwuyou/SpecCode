@@ -1167,6 +1167,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-config"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+]
+
+[[package]]
 name = "spec-domain"
 version = "0.1.0"
 dependencies = [
@@ -1186,6 +1196,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "spec-config",
  "spec-domain",
  "spec-library",
  "spec-llm",
@@ -1200,7 +1211,12 @@ dependencies = [
  "hex",
  "regex",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
  "sha2",
+ "spec-config",
+ "ureq",
  "walkdir",
 ]
 
@@ -1211,6 +1227,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "spec-config",
  "ureq",
 ]
 
