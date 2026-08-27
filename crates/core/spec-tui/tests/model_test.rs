@@ -51,6 +51,34 @@ fn answer_event_flushes_streaming_and_renders() {
 }
 
 #[test]
+fn prose_answer_does_not_double_render() {
+    // 散文直出回答（去掉 json_object 后 Agent 可能的输出形态）：流式散文 + 同内容 answer 事件
+    // （prose fallback）→ 只渲染一次，不重复推第二次（防双重显示）
+    let (submit_tx, _submit_rx) = mpsc::channel();
+    let model = make_model(submit_tx);
+    let mut sim = ProgramSimulator::new(model);
+    sim.init();
+    let answer = "SmartPose 的 AI 核心是端侧轻量级姿态估计模型（MobileNetV3 + Lite-HRNet），不是大模型 LLM。";
+    sim.send(Message::new(SpecTuiMsg::Agent(SpecAgentMsg::Delta(answer.into()))));
+    sim.send(Message::new(SpecTuiMsg::Agent(SpecAgentMsg::Event(Event::Answer {
+        content: answer.into(),
+    }))));
+    sim.run_until_empty();
+    assert!(sim.model().streaming.is_empty(), "streaming 应被 flush");
+    let assistants: Vec<&Entry> = sim
+        .model()
+        .entries
+        .iter()
+        .filter(|e| matches!(e, Entry::Assistant(_)))
+        .collect();
+    assert_eq!(assistants.len(), 1, "散文回答不应双渲染，实际 {} 条", assistants.len());
+    match assistants[0] {
+        Entry::Assistant(t) => assert!(t.contains("姿态估计模型")),
+        _ => panic!("应渲染 Assistant 条目"),
+    }
+}
+
+#[test]
 fn block_event_renders_red_card() {
     let (submit_tx, _submit_rx) = mpsc::channel();
     let model = make_model(submit_tx);

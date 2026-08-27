@@ -213,7 +213,7 @@ fn run_harness_core(
          Output JSON actions:\n\
          {\"tool\":\"query\",\"query\":\"...\"}  search spec library; returns YAML SHELLS (id/dimension/name/brief/key_point for judging; kind: cluster = related sections merged — read its section ids for depth; id INCLUDES the doc: prefix)\n\
          {\"tool\":\"read\",\"id\":\"...\"}  read the BODY (≤1024 chars, truncated) of ONE SECTION (doc:X:sN). Whole-document reads (doc:X) are REJECTED — read its sections instead, picked from the shells' sections / thin index. BATCHING: pick ALL the sections the question needs from the shells, then read them in ONE response as a JSON array [{\"tool\":\"read\",\"id\":\"A\"},{\"tool\":\"read\",\"id\":\"B\"},...]. Do NOT read one section per round; do NOT read whole documents.\n\
-         {\"tool\":\"answer\",\"content\":\"<complete answer>\"}  Q&A deliverable: write the FULL detailed answer here (multi-paragraph, concrete facts from the spec bodies). Do NOT put the answer in done.summary.\n\
+         {\"tool\":\"answer\",\"content\":\"<complete answer>\"}  Q&A deliverable: write the FULL detailed answer here (multi-paragraph, concrete facts from the spec bodies). Do NOT put the answer in done.summary. Either use this action, OR write the answer as a plain-text message (preferred when quoting multi-line spec content).\n\
          {\"tool\":\"plan\",\"content\":\"...\"}  make a plan (only for implementation tasks)\n\
          {\"tool\":\"write\",\"path\":\"...\",\"content\":\"...\"}  write a file (validated deterministically)\n\
          {\"tool\":\"bash\",\"command\":\"...\"}  run a shell command (cwd = project root; create dirs / run scripts / verify). REQUIRES an accepted plan.\n\
@@ -225,16 +225,15 @@ fn run_harness_core(
          3. Each read returns the body plus RELATED SHELLS. Judge completeness: if one specific piece is still missing, follow ONE related shell and read that entry. Do not re-read ids.\n\
          4. When the needed info is gathered, answer immediately with the answer action (full multi-paragraph detail), then done. Do NOT exhaustively read every related section — read the minimum needed.\n\
          Do not answer from shells alone; do not read whole documents; stop reading as soon as you have what the question needs.\n\
-         FORMAT calibration: you MUST always reply with ONE valid JSON object (never free-form prose). Example of a valid exchange:\n\
-         {\"tool\":\"query\",\"query\":\"技术栈\"} → {\"tool\":\"read\",\"id\":\"doc:Cloud-Backend-Stack-Selection:s12\"} → {\"tool\":\"answer\",\"content\":\"<full answer>\"}.\n\
-         If you are answering, put the ENTIRE answer in the answer action's content field as one JSON string.\n",
+         FORMAT calibration: TOOL CALLS must be ONE valid JSON object (or a JSON array for batch reads) — never free-form prose for tools. The FINAL ANSWER may be written either in the answer action's content, OR directly as a plain-text message (no JSON wrapper needed). Use plain text when the answer quotes multi-line spec content (code blocks / flow diagrams / tables) — long multi-line text inside a JSON string gets truncated. Example of a valid exchange:\n\
+         {\"tool\":\"query\",\"query\":\"技术栈\"} → {\"tool\":\"read\",\"id\":\"doc:Cloud-Backend-Stack-Selection:s12\"} → then write the answer as normal text.\n",
     );
     if let Some(conn) = &lib {
         let (cards, block) = teach(conn, &effective_task, cfg.max_teach, &vd);
         report.teach_count = cards.len();
         report.knowledge_hits = cards.len(); // 教命中计入知识
         emit_event!(Event::Teach { query: effective_task.clone(), specs: cards });
-        system.push_str("\n## Project specs (teach)\n");
+        system.push_str("\n## Project specs (teach · YAML shells)\n");
         system.push_str(&block);
         system.push('\n');
         // 薄索引：按任务过滤的文档导航（doc → 章节），模型快速定位信息位置、免发现型 query。

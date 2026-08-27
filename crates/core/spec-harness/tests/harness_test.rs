@@ -110,8 +110,8 @@ fn t2_teach_injects_spec_library_cards() {
     let r = run_harness(&mock, &c, "规约库的约束是什么");
     assert!(r.teach_count > 0, "应注入规约卡片，实际 teach_count={}", r.teach_count);
     let sys = &mock.system_prompts.borrow()[0];
-    assert!(sys.contains("## Project specs (teach)"), "system prompt 应含教区块");
-    assert!(sys.contains("doc:"), "教卡片应含条目 id");
+    assert!(sys.contains("## Project specs (teach"), "system prompt 应含教区块（YAML 壳）");
+    assert!(sys.contains("id:"), "教应输出消费协议 v2 YAML 壳（id: 字段），而非旧卡片格式");
     assert!(sys.contains("库导航"), "system prompt 应含薄索引导航");
     assert!(sys.contains("薄索引"), "薄索引应有标题说明");
 }

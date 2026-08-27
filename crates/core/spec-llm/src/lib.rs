@@ -18,6 +18,11 @@ pub struct LlmConfig {
     pub model: String,
     pub max_tokens: u32,
     pub temperature: f64,
+    /// 是否强制 `response_format: json_object`。建库/严格结构化场景用；
+    /// **Agent 问答循环关掉**——长回答/原样引用多行规范正文（代码块/流程图）塞进 JSON 字符串
+    /// 会被 DeepSeek 的 json_object 流式路径截断（字符串中途断、空白填充，正文丢失）。
+    /// 默认 false（宽松）：工具调用靠 prompt 约束 JSON，最终回答允许散文直出。
+    pub force_json: bool,
 }
 
 impl Default for LlmConfig {
@@ -33,6 +38,7 @@ impl Default for LlmConfig {
             model: agent.model.clone(),
             max_tokens: agent.max_tokens,
             temperature: agent.temperature,
+            force_json: false, // Agent 循环默认宽松（防 json_object 截断长回答）
         }
     }
 }
@@ -130,7 +136,7 @@ impl LlmClient for DeepSeekClient {
 
     /// 多轮对话 + 真实 token 用量（解析 OpenAI 兼容 usage 字段）
     fn complete_messages_usage(&self, messages: &[ChatMsg]) -> anyhow::Result<(String, TokenUsage)> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": self.config.model,
             "messages": messages
                 .iter()
@@ -138,9 +144,12 @@ impl LlmClient for DeepSeekClient {
                 .collect::<Vec<_>>(),
             "max_tokens": self.config.max_tokens,
             "temperature": self.config.temperature,
-            // 强制 JSON 输出：模型只允许输出合法 JSON 动作，避免输出散文导致解析失败空转
-            "response_format": { "type": "json_object" },
         });
+        // 仅建库/严格结构化场景强制 JSON（force_json）；Agent 问答默认宽松——
+        // 长回答/多行正文进 JSON 字符串会被 json_object 截断（见 LlmConfig.force_json 注释）
+        if self.config.force_json {
+            body["response_format"] = serde_json::json!({ "type": "json_object" });
+        }
         // 硬超时（默认 120s）：LLM 不可达/超时 → 快速失败，不让 Agent 面板挂死
         let agent = ureq::AgentBuilder::new()
             .timeout(std::time::Duration::from_secs(120))
@@ -170,7 +179,7 @@ impl LlmClient for DeepSeekClient {
         messages: &[ChatMsg],
         on_delta: &mut dyn FnMut(&str),
     ) -> anyhow::Result<(String, TokenUsage)> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": self.config.model,
             "messages": messages
                 .iter()
@@ -180,9 +189,12 @@ impl LlmClient for DeepSeekClient {
             "temperature": self.config.temperature,
             "stream": true,
             "stream_options": { "include_usage": true }, // DeepSeek 终包带 usage
-            // 强制 JSON 输出：模型只允许输出合法 JSON 动作，避免输出散文导致解析失败空转
-            "response_format": { "type": "json_object" },
         });
+        // 仅建库/严格结构化场景强制 JSON（force_json）；Agent 问答默认宽松——
+        // 长回答/多行正文进 JSON 字符串会被 json_object 截断（见 LlmConfig.force_json 注释）
+        if self.config.force_json {
+            body["response_format"] = serde_json::json!({ "type": "json_object" });
+        }
         // 流式用 timeout_read（keepalive 长流），不能用单一 timeout()（会掐断长流）
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(std::time::Duration::from_secs(15))

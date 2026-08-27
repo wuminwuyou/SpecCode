@@ -272,12 +272,15 @@ impl SpecTuiModel {
             Event::Plan { .. } | Event::Answer { .. } | Event::Done { .. } | Event::Block { .. }
         );
         let had_streaming = !self.streaming.is_empty();
-        let was_answer_stream = self.streaming_is_answer;
-        if flush && had_streaming {
+        let was_answer_stream = self.streaming_is_answer; // 流式是否就是 answer content（JSON 实时提取）
+        let flushed: Option<String> = if flush && had_streaming {
             let text = std::mem::take(&mut self.streaming);
             self.streaming_is_answer = false; // streaming 已清空
-            self.push_entry(Entry::Assistant(text));
-        }
+            self.push_entry(Entry::Assistant(text.clone()));
+            Some(text)
+        } else {
+            None
+        };
         match ev {
             Event::Teach { query, specs } => {
                 let mut s = format!("📖 教 · {query}");
@@ -333,9 +336,10 @@ impl SpecTuiModel {
                 });
             }
             Event::Answer { content } => {
-                // 若答案已实时流式显示（streaming 是 answer content 且 flush 保存了）→ 不重复；
-                // 一次性到达（流式空）或流式是散文（preamble）→ 补推答案内容
-                if !(had_streaming && was_answer_stream) {
+                // 答案已实时流式显示（JSON answer 实时提取，或散文直出且与答案内容一致）→ flush 已保存，不重复；
+                // 一次性到达（流式空）或散文 preamble 后接独立 answer → 补推权威答案内容
+                let already_shown = matches!(&flushed, Some(t) if was_answer_stream || t.trim() == content.trim());
+                if !already_shown {
                     self.push_entry(Entry::Assistant(content));
                 }
             }

@@ -2,6 +2,7 @@
 //! 任务原文直接作查询注入规范库卡片（壳+摘要），模型据此选择性 read(id) 精读核。
 
 use rusqlite::Connection;
+use spec_library::cluster::retrieve_cluster_yaml;
 use spec_library::v6::{v6_retrieve, V6Config, VocabData};
 
 /// 按 id 取条目正文——**不截断**，返回完整 body。
@@ -340,33 +341,18 @@ fn doc_of(id: &str) -> String {
     }
 }
 
-/// 教：任务原文检索规范库（v6）→ 返回（卡片列表, 注入文本）。
+/// 教：任务原文检索规范库（消费协议 v2）→ 返回（YAML 壳列表, 注入文本）。
+/// 与 query 工具**同构**（retrieve_cluster_yaml：单节点壳/簇壳，带 brief/key_points 判真材料）——
+/// 模型按消费协议 v2 从 brief/key_points 判真选节，而不是靠壳索引/薄索引的浅层一句话摘要推断。
 pub(crate) fn teach(
     conn: &Connection,
     task: &str,
     max_teach: usize,
     vd: &VocabData,
 ) -> (Vec<String>, String) {
-    let hits = v6_retrieve(conn, task, &V6Config::default(), vd);
-    let cards: Vec<String> = hits
-        .iter()
-        .take(max_teach)
-        .map(|h| {
-            // top-N 候选带摘要，模型挑读更准（少读错 = 更省 token）
-            let summary = if h.summary.is_empty() {
-                String::new()
-            } else {
-                format!(" — {}", h.summary)
-            };
-            format!(
-                "- [{}] {} · {}{}",
-                h.id,
-                h.dimension.as_deref().unwrap_or("∅"),
-                h.name,
-                summary
-            )
-        })
-        .collect();
+    let sc = spec_config::SpecConfig::load().unwrap_or_default();
+    let vcfg = V6Config::from_retrieve_section(&sc.retrieve, Some(max_teach));
+    let cards = retrieve_cluster_yaml(conn, task, &vcfg, vd, max_teach);
     let block = if cards.is_empty() {
         "(no matching spec in library - if constraints unclear, ask the user; do not assume)".to_string()
     } else {
