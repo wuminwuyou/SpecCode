@@ -159,23 +159,33 @@ impl SpecTuiModel {
                 self.token_steps = r.token_usage.len();
                 self.state = UiState::Idle;
                 self.input_active = true;
-                // 单轮上下文窗口诊断（纯文本字符数 + API prompt token）——看窗口如何随轮次增长
+                // 单轮上下文窗口诊断（字符数 + UTF-8 KB + API prompt token + 缓存命中）——看窗口如何随轮次增长
                 if let Some(log) = &self.log {
                     for (i, ctx_chars) in r.turn_context_chars.iter().enumerate() {
-                        let tok = r.token_usage.get(i).map(|u| u.prompt_tokens).unwrap_or(0);
+                        let u = r.token_usage.get(i);
+                        let tok = u.map(|u| u.prompt_tokens).unwrap_or(0);
+                        let hit = u.map(|u| u.cache_hit_tokens).unwrap_or(0);
+                        let miss = u.map(|u| u.cache_miss_tokens).unwrap_or(0);
+                        let rate = u.map(|u| u.hit_rate()).unwrap_or(0.0);
+                        let bytes = r.turn_context_bytes.get(i).copied().unwrap_or(0);
                         log.write_line(&format!(
-                            "[ctx] turn {} · {} chars · {} prompt-tok",
+                            "[ctx] turn {} · {} chars · {:.1} KB · {} prompt-tok · cache hit {} / miss {} ({:.1}%)",
                             i + 1,
                             ctx_chars,
-                            tok
+                            bytes as f64 / 1024.0,
+                            tok,
+                            hit,
+                            miss,
+                            rate * 100.0
                         ));
                     }
                 }
-                // 摘要入转录
+                // 摘要入转录（含缓存命中率，DeepSeek 前缀缓存测量）
                 let summary = format!(
-                    "完成 · {}轮 · 拦{} · 写{} · 豁免{} · 输入{}输出{} total {} tok",
+                    "完成 · {}轮 · 拦{} · 写{} · 豁免{} · 输入{}输出{} total {} tok · 缓存命中率 {:.1}%",
                     r.turns, r.blocked, r.written, r.exempt_count,
                     r.token_total.prompt_tokens, r.token_total.completion_tokens, r.token_total.total_tokens,
+                    r.token_total.hit_rate() * 100.0,
                 );
                 self.push_entry(Entry::System(summary));
             }

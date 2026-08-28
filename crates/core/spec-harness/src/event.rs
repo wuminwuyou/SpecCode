@@ -50,6 +50,7 @@ pub struct Report {
     pub token_usage: Vec<spec_llm::TokenUsage>, // 每步 LLM 调用的 token 用量（输入/输出，来自模型 API）
     pub token_total: spec_llm::TokenUsage,      // 累计 token 用量
     pub turn_context_chars: Vec<usize>, // 每轮发给 LLM 的历史纯文本字符数（= 单轮上下文窗口文本占用）
+    pub turn_context_bytes: Vec<usize>, // 每轮历史 UTF-8 字节数（= 单轮真实负载，RAG 式 KB 指标）
 }
 
 /// 违规 → JSON（供事件序列化）。

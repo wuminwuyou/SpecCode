@@ -287,6 +287,8 @@ fn report_updates_stats() {
         prompt_tokens: 100,
         completion_tokens: 50,
         total_tokens: 150,
+        cache_hit_tokens: 60,
+        cache_miss_tokens: 40,
     };
     sim.send(Message::new(SpecTuiMsg::Agent(SpecAgentMsg::Report(
         Box::new(report),

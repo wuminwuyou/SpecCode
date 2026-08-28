@@ -121,6 +121,16 @@ pub fn token_count(text: &str) -> usize {
     cjk + ascii_alnum.div_ceil(4)
 }
 
+/// UTF-8 字节数（`s.len()`）——真实存储/带宽/负载（CJK 1 字 = 3 字节；RAG 系统用 KB 报检索返回量）。
+pub fn byte_len(s: &str) -> usize {
+    s.len()
+}
+
+/// 字节 → KB（RAG 可比指标：检索返回片段 / 注入上下文负载）。
+pub fn kb(s: &str) -> f64 {
+    s.len() as f64 / 1024.0
+}
+
 pub fn unique_keep_order(items: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
     items

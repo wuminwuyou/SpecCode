@@ -273,9 +273,12 @@ fn run_harness_core(
             .iter()
             .map(|c| ChatMsg { role: c.role.to_string(), content: c.content.clone() })
             .collect();
-        // 单轮上下文窗口的纯文本占用（字符数）：诊断用——看每轮窗口多大、如何随轮次增长
+        // 单轮上下文窗口的纯文本占用（字符数 + UTF-8 字节）：诊断用——看每轮窗口多大、如何随轮次增长
         report.turn_context_chars.push(
             history.iter().map(|m| m.content.chars().count()).sum(),
+        );
+        report.turn_context_bytes.push(
+            history.iter().map(|m| m.content.len()).sum(),
         );
         // 令牌流式（TUI 逐字）或一次性（事件级）；两者都记录 token 用量
         let call = match on_token.as_deref_mut() {
@@ -292,9 +295,16 @@ fn run_harness_core(
         report.token_usage.push(usage);
         report.token_total.accumulate(&usage);
         // 控制台打印每步 token（模型 API 用量）——TUI 模式默认关闭（见 debug_eprintln 宏注释）
+        // 含缓存命中（DeepSeek 前缀缓存）：hit/miss/命中率，测量缓存优化基线用
         debug_eprintln!(
-            "[token] turn {} · in {} · out {} · total {}",
-            report.turns, usage.prompt_tokens, usage.completion_tokens, usage.total_tokens
+            "[token] turn {} · in {} · out {} · total {} · cache hit {} / miss {} ({:.1}%)",
+            report.turns,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            usage.total_tokens,
+            usage.cache_hit_tokens,
+            usage.cache_miss_tokens,
+            usage.hit_rate() * 100.0
         );
         report.context.push(ContextEntry { role: "assistant", content: resp.clone() });
         // CC 式单轮多 action：模型可一次输出多个 read（JSON 数组），统一执行、统一返回结果，
@@ -453,6 +463,13 @@ fn run_harness_core(
                     report.knowledge_hits += hit_count;
                     report.research_calls += 1; // 主动检索证据（query 工具调用）
                     cards = yamls;
+                    // 返回片段负载（RAG 式 KB 指标）：检索拉进上下文的真实字节量
+                    debug_eprintln!(
+                        "[query] '{}' → {} 条目 · {:.1} KB",
+                        query,
+                        cards.len(),
+                        spec_library::text::kb(&cards.join("\n"))
+                    );
                     if cards.is_empty() {
                         feedback = format!(
                             "Query '{}' returned no specs - try more precise domain terms (don't assume; explore first).",
@@ -515,6 +532,12 @@ fn run_harness_core(
                         body.push_str("\n\n## Related (shells)\n");
                         body.push_str(&related.join("\n"));
                     }
+                    // 核读返回负载（RAG 式 KB 指标）
+                    debug_eprintln!(
+                        "[read] {} → {:.1} KB",
+                        resolved,
+                        spec_library::text::kb(&body)
+                    );
                 }
                 if body.is_empty() {
                     parts.push(format!("Entry '{}' not found or empty. Check the id from query shells.", resolved));

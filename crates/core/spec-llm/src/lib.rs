@@ -56,6 +56,10 @@ pub struct TokenUsage {
     pub prompt_tokens: u64,     // 输入（含完整历史上下文）
     pub completion_tokens: u64, // 输出
     pub total_tokens: u64,
+    /// 输入中**命中前缀缓存**的部分（DeepSeek prompt_cache_hit_tokens，价 ~1/10）
+    pub cache_hit_tokens: u64,
+    /// 输入中未命中缓存（全价）的部分（prompt_cache_miss_tokens）
+    pub cache_miss_tokens: u64,
 }
 
 impl TokenUsage {
@@ -63,6 +67,18 @@ impl TokenUsage {
         self.prompt_tokens += o.prompt_tokens;
         self.completion_tokens += o.completion_tokens;
         self.total_tokens += o.total_tokens;
+        self.cache_hit_tokens += o.cache_hit_tokens;
+        self.cache_miss_tokens += o.cache_miss_tokens;
+    }
+
+    /// 缓存命中率 = hit/(hit+miss)；无命中/未解析（都为 0）→ 0.0
+    pub fn hit_rate(&self) -> f64 {
+        let total = self.cache_hit_tokens + self.cache_miss_tokens;
+        if total == 0 {
+            0.0
+        } else {
+            self.cache_hit_tokens as f64 / total as f64
+        }
     }
 }
 
@@ -164,11 +180,13 @@ impl LlmClient for DeepSeekClient {
             .pointer("/choices/0/message/content")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("LLM 响应缺少 choices[0].message.content: {}", json))?;
-        // token 用量（DeepSeek/OpenAI usage 字段）
+        // token 用量（DeepSeek/OpenAI usage 字段；缓存命中=prompt_cache_hit_tokens，价 ~1/10）
         let usage = TokenUsage {
             prompt_tokens: json.pointer("/usage/prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
             completion_tokens: json.pointer("/usage/completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
             total_tokens: json.pointer("/usage/total_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
+            cache_hit_tokens: json.pointer("/usage/prompt_cache_hit_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
+            cache_miss_tokens: json.pointer("/usage/prompt_cache_miss_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
         };
         Ok((content.to_string(), usage))
     }

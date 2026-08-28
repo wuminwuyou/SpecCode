@@ -19,12 +19,14 @@ pub enum SseData {
     Ignored,
 }
 
-/// 解析 usage 对象（缺失字段按 0 兜底，与同步路径一致）。
+/// 解析 usage 对象（缺失字段按 0 兜底，与同步路径一致；缓存命中=prompt_cache_hit_tokens）。
 fn parse_usage(v: &serde_json::Value) -> TokenUsage {
     TokenUsage {
         prompt_tokens: v.get("prompt_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
         completion_tokens: v.get("completion_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
         total_tokens: v.get("total_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
+        cache_hit_tokens: v.get("prompt_cache_hit_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
+        cache_miss_tokens: v.get("prompt_cache_miss_tokens").and_then(|x| x.as_u64()).unwrap_or(0),
     }
 }
 
@@ -76,7 +78,8 @@ mod tests {
     #[test]
     fn parses_usage() {
         let d = parse_sse_line(
-            "data: {\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}",
+            "data: {\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120,\
+             \"prompt_cache_hit_tokens\":90,\"prompt_cache_miss_tokens\":10}}",
         )
         .unwrap();
         assert_eq!(
@@ -85,6 +88,8 @@ mod tests {
                 prompt_tokens: 100,
                 completion_tokens: 20,
                 total_tokens: 120,
+                cache_hit_tokens: 90,
+                cache_miss_tokens: 10,
             })
         );
     }

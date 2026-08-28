@@ -83,9 +83,19 @@ fn main() -> anyhow::Result<()> {
     println!("== spec-harness 报告 ==");
     println!("  任务: {}", task);
     let total_tokens: usize = report.context.iter().map(|c| token_count(&c.content)).sum();
+    let total_bytes: usize = report.context.iter().map(|c| c.content.len()).sum();
     println!(
-        "  耗时: {} ms · 注入上下文 token（粗略 spec-library token_count）: {}",
-        report.elapsed_ms, total_tokens
+        "  耗时: {} ms · 注入上下文 token（粗略）{} · 负载 {:.1} KB",
+        report.elapsed_ms,
+        total_tokens,
+        total_bytes as f64 / 1024.0
+    );
+    println!(
+        "  缓存: 输入 {} · 命中 {} · miss {} · 命中率 {:.1}%（DeepSeek 前缀缓存）",
+        report.token_total.prompt_tokens,
+        report.token_total.cache_hit_tokens,
+        report.token_total.cache_miss_tokens,
+        report.token_total.hit_rate() * 100.0
     );
     println!(
         "  轮次: {} · 拦 {} · 写 {} · bash {} · 教注入 {} · 知识命中 {} · 主动检索 {} · 计划接受 {} · 豁免批准 {}",
